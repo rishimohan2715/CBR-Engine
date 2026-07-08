@@ -29,8 +29,8 @@ import type {
 export interface EditorCanvasHandle {
   /** Imperative render call — bypasses React state for smooth drag performance. */
   render(settings: DevelopSettings): void;
-  /** Export the current rendered frame as a PNG blob (for "Save image"). */
-  capture(): Promise<Blob>;
+  /** Export the current rendered frame as a blob in the specified format. */
+  capture(type?: string, quality?: number): Promise<Blob>;
 }
 
 interface EditorCanvasProps {
@@ -151,11 +151,11 @@ const EditorCanvas = forwardRef<EditorCanvasHandle, EditorCanvasProps>(
       render(next: DevelopSettings) {
         glRef.current?.render({ ...frameRef.current, settings: next });
       },
-      async capture() {
+      async capture(type = "image/png", quality?: number) {
         const gl = glRef.current;
         if (!gl) throw new Error("Editor not ready.");
         gl.render(frameRef.current); 
-        return gl.capture();
+        return gl.capture(type, quality);
       },
     }));
 

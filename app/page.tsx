@@ -462,12 +462,14 @@ export default function Home() {
     void stashShare(xmp, presetName);
   }, [xmp, presetName, stashShare]);
 
-  const handleSaveImage = useCallback(async () => {
+  const handleSaveImage = useCallback(async (format: "png" | "jpeg" | "webp") => {
     try {
-      const blob = await editorRef.current?.capture();
+      const mimeType = `image/${format}`;
+      const blob = await editorRef.current?.capture(mimeType, format === "jpeg" || format === "webp" ? 0.92 : undefined);
       if (!blob) return;
       const base = toXmpFileName(presetName).replace(/\.xmp$/, "");
-      downloadBlob(blob, `${base}.png`);
+      const ext = format === "jpeg" ? "jpg" : format;
+      downloadBlob(blob, `${base}.${ext}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save the image.");
     }
@@ -1167,14 +1169,31 @@ export default function Home() {
                   aria-label="Preset name"
                 />
               </div>
-              <div className="mt-3 grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={handleSaveImage}
-                  className="rounded-lg bg-neon px-3.5 py-2 text-sm font-semibold text-black transition hover:bg-amber-400"
-                >
-                  Save image (PNG)
-                </button>
+              <div className="mt-3 grid grid-cols-[1fr_auto] gap-2">
+                <div className="flex overflow-hidden rounded-lg bg-neon text-black">
+                  <span className="flex items-center px-3 text-sm font-semibold bg-black/5">Save</span>
+                  <button
+                    type="button"
+                    onClick={() => handleSaveImage("png")}
+                    className="flex-1 px-2 py-2 text-xs font-bold transition hover:bg-amber-400"
+                  >
+                    PNG
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSaveImage("jpeg")}
+                    className="flex-1 border-l border-black/10 px-2 py-2 text-xs font-bold transition hover:bg-amber-400"
+                  >
+                    JPG
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSaveImage("webp")}
+                    className="flex-1 border-l border-black/10 px-2 py-2 text-xs font-bold transition hover:bg-amber-400"
+                  >
+                    WEBP
+                  </button>
+                </div>
                 <button
                   type="button"
                   onClick={handleDownload}
