@@ -1,0 +1,239 @@
+/**
+ * Pure, GPU-free mapping from `DevelopSettings` (UI-scale numbers, matching
+ * the Adobe Camera Raw ranges in lib/schema.ts) to shader-ready uniform
+ * values. Kept framework/GL-free so it's unit-testable without a GPU context.
+ */
+
+import type { DevelopSettings, EffectSettings } from "../types";
+
+export interface UniformPack {
+  exposure: number;
+  contrast: number;
+  highlights: number;
+  shadows: number;
+  whites: number;
+  blacks: number;
+  wbGain: [number, number, number];
+  saturation: number;
+  vibrance: number;
+  texture: number;
+  clarity: number;
+  dehaze: number;
+  sharpness: number;
+  luminanceNR: number;
+  colorNR: number;
+  vignette: number;
+  grain: number;
+  grainSize: number;
+  grainRoughness: number;
+  shadowHSL: [number, number, number];
+  midtoneHSL: [number, number, number];
+  highlightHSL: [number, number, number];
+  /** Per-region [blending 0..1, balance -1..1]. */
+  shadowBB: [number, number];
+  midtoneBB: [number, number];
+  highlightBB: [number, number];
+  gradingActive: boolean;
+
+  /** HSL Color Mixer: [hueShift (norm), sat (norm), lum (norm)] */
+  hslRed: [number, number, number];
+  hslOrange: [number, number, number];
+  hslYellow: [number, number, number];
+  hslGreen: [number, number, number];
+  hslAqua: [number, number, number];
+  hslBlue: [number, number, number];
+  hslPurple: [number, number, number];
+  hslMagenta: [number, number, number];
+  hslMixerActive: boolean;
+
+  /** True when clarity/dehaze need the broad (large-radius) blur pass. */
+  needsBroadBlur: boolean;
+  /** True when texture/noise-reduction need the fine (small-radius) blur pass. */
+  needsFineBlur: boolean;
+}
+
+export interface EffectUniformPack {
+  bloom: number;
+}
+
+export function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+/** Reference "neutral" color temperature — gain is ~[1,1,1] at this value. */
+export const REFERENCE_KELVIN = 6500;
+const KELVIN_MIN = 2000;
+const KELVIN_MAX = 50000;
+/** Caps how strong the warm/cool tint gets at the extreme ends of the range. */
+const MAX_TEMP_STRENGTH = 0.65;
+const MAX_TINT_STRENGTH = 0.5;
+
+/**
+ * Lightroom convention: raising Temperature WARMS the image (compensating for
+ * a light source assumed warmer than initially read), lowering it cools the
+ * image. Both extremes of the very unbalanced 2000..50000 range are mapped to
+ * comparable perceptual strength via a log ratio, since a linear mapping would
+ * make the 2000..6500 "cool" side barely move while 6500..50000 dominates.
+ */
+export function kelvinToRgbGain(temperatureK: number): [number, number, number] {
+  const t = clamp(temperatureK, KELVIN_MIN, KELVIN_MAX);
+  const logRatio = Math.log(t / REFERENCE_KELVIN);
+  let strength: number;
+  if (logRatio >= 0) {
+    const logMax = Math.log(KELVIN_MAX / REFERENCE_KELVIN);
+    strength = (logRatio / logMax) * MAX_TEMP_STRENGTH;
+  } else {
+    const logMin = Math.log(KELVIN_MIN / REFERENCE_KELVIN); // negative
+    strength = (logRatio / logMin) * -MAX_TEMP_STRENGTH;
+  }
+  return [1 + strength, 1, 1 - strength];
+}
+
+/** Applies the green/magenta tint slider on top of a temperature gain. */
+export function applyTint(
+  gain: [number, number, number],
+  tint: number
+): [number, number, number] {
+  const norm = clamp(tint, -150, 150) / 150; // -1..1, + = magenta, - = green
+  const [r, g, b] = gain;
+  return [r, g * (1 - norm * MAX_TINT_STRENGTH), b];
+}
+
+function toUnit(value: number, min: number, max: number): number {
+  return clamp((value - min) / (max - min), 0, 1);
+}
+
+function toBipolarUnit(value: number, max: number): number {
+  return clamp(value / max, -1, 1);
+}
+
+/** Maps a full DevelopSettings object to shader-ready uniform values. */
+export function settingsToUniforms(settings: DevelopSettings): UniformPack {
+  const wbGain = applyTint(kelvinToRgbGain(settings.temperature), settings.tint);
+
+  const toWheelHSL = (
+    hue: number,
+    sat: number,
+    lum: number
+  ): [number, number, number] => [
+    toUnit(hue, 0, 359),
+    toUnit(sat, 0, 100),
+    toBipolarUnit(lum, 100),
+  ];
+
+  const gradingActive =
+    settings.shadowSat > 0 || settings.midtoneSat > 0 || settings.highlightSat > 0;
+
+  return {
+    exposure: settings.exposure,
+    contrast: toBipolarUnit(settings.contrast, 100),
+    highlights: toBipolarUnit(settings.highlights, 100),
+    shadows: toBipolarUnit(settings.shadows, 100),
+    whites: toBipolarUnit(settings.whites, 100),
+    blacks: toBipolarUnit(settings.blacks, 100),
+    wbGain,
+    saturation: toBipolarUnit(settings.saturation, 100),
+    vibrance: toBipolarUnit(settings.vibrance, 100),
+    texture: toBipolarUnit(settings.texture, 100),
+    clarity: toBipolarUnit(settings.clarity, 100),
+    dehaze: toBipolarUnit(settings.dehaze, 100),
+    sharpness: toUnit(settings.sharpness, 0, 150),
+    luminanceNR: toUnit(settings.luminanceNR, 0, 100),
+    colorNR: toUnit(settings.colorNR, 0, 100),
+    vignette: toBipolarUnit(settings.vignetteAmount, 100),
+    grain: toUnit(settings.grainAmount, 0, 100),
+    grainSize: toUnit(settings.grainSize, 0, 100),
+    grainRoughness: toUnit(settings.grainRoughness, 0, 100),
+    shadowHSL: toWheelHSL(settings.shadowHue, settings.shadowSat, settings.shadowLum),
+    midtoneHSL: toWheelHSL(settings.midtoneHue, settings.midtoneSat, settings.midtoneLum),
+    highlightHSL: toWheelHSL(
+      settings.highlightHue,
+      settings.highlightSat,
+      settings.highlightLum
+    ),
+    shadowBB: [toUnit(settings.shadowBlending, 0, 100), toBipolarUnit(settings.shadowBalance, 100)],
+    midtoneBB: [toUnit(settings.midtoneBlending, 0, 100), toBipolarUnit(settings.midtoneBalance, 100)],
+    highlightBB: [
+      toUnit(settings.highlightBlending, 0, 100),
+      toBipolarUnit(settings.highlightBalance, 100),
+    ],
+    gradingActive,
+
+    hslRed: [toBipolarUnit(settings.hslRedHue, 100), toBipolarUnit(settings.hslRedSat, 100), toBipolarUnit(settings.hslRedLum, 100)],
+    hslOrange: [toBipolarUnit(settings.hslOrangeHue, 100), toBipolarUnit(settings.hslOrangeSat, 100), toBipolarUnit(settings.hslOrangeLum, 100)],
+    hslYellow: [toBipolarUnit(settings.hslYellowHue, 100), toBipolarUnit(settings.hslYellowSat, 100), toBipolarUnit(settings.hslYellowLum, 100)],
+    hslGreen: [toBipolarUnit(settings.hslGreenHue, 100), toBipolarUnit(settings.hslGreenSat, 100), toBipolarUnit(settings.hslGreenLum, 100)],
+    hslAqua: [toBipolarUnit(settings.hslAquaHue, 100), toBipolarUnit(settings.hslAquaSat, 100), toBipolarUnit(settings.hslAquaLum, 100)],
+    hslBlue: [toBipolarUnit(settings.hslBlueHue, 100), toBipolarUnit(settings.hslBlueSat, 100), toBipolarUnit(settings.hslBlueLum, 100)],
+    hslPurple: [toBipolarUnit(settings.hslPurpleHue, 100), toBipolarUnit(settings.hslPurpleSat, 100), toBipolarUnit(settings.hslPurpleLum, 100)],
+    hslMagenta: [toBipolarUnit(settings.hslMagentaHue, 100), toBipolarUnit(settings.hslMagentaSat, 100), toBipolarUnit(settings.hslMagentaLum, 100)],
+    hslMixerActive: [
+      settings.hslRedHue, settings.hslRedSat, settings.hslRedLum,
+      settings.hslOrangeHue, settings.hslOrangeSat, settings.hslOrangeLum,
+      settings.hslYellowHue, settings.hslYellowSat, settings.hslYellowLum,
+      settings.hslGreenHue, settings.hslGreenSat, settings.hslGreenLum,
+      settings.hslAquaHue, settings.hslAquaSat, settings.hslAquaLum,
+      settings.hslBlueHue, settings.hslBlueSat, settings.hslBlueLum,
+      settings.hslPurpleHue, settings.hslPurpleSat, settings.hslPurpleLum,
+      settings.hslMagentaHue, settings.hslMagentaSat, settings.hslMagentaLum
+    ].some((v) => v !== 0),
+
+    needsBroadBlur: settings.clarity !== 0 || settings.dehaze !== 0,
+    needsFineBlur:
+      settings.texture !== 0 ||
+      settings.sharpness !== 0 ||
+      settings.luminanceNR !== 0 ||
+      settings.colorNR !== 0,
+  };
+}
+
+/** Maps the creative lab effects to shader-ready 0..1 values. */
+export function effectsToUniforms(effects: EffectSettings): EffectUniformPack {
+  return {
+    bloom: toUnit(effects.bloomAmount, 0, 100),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Wheel luminance-weight math, mirrored in pure TS from the GLSL shader so it
+// can be unit-tested without a GPU context. Inputs are already-normalized
+// (luma 0..1, blending 0..1, balance -1..1), matching the shader's uniforms.
+// ---------------------------------------------------------------------------
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  if (edge0 === edge1) return x < edge0 ? 0 : 1;
+  const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+// Per-region weighting. Each region is now fully independent (its own blending
+// = mask width and balance = mask center), so the three no longer sum to 1 —
+// they can overlap freely, which is what gives each wheel its own reach. These
+// are exact mirrors of the fragment shader so they can be unit-tested off-GPU.
+//
+// blending is 0..1 (already normalized), balance is -1..1.
+
+/** SHADOWS: a shelf anchored at the dark end, feathering upward. */
+export function shadowWeight(luma: number, blending: number, balance: number): number {
+  const center = clamp(0.25 + clamp(balance, -1, 1) * 0.35, 0.02, 0.98);
+  const width = lerp(0.08, 0.55, clamp(blending, 0, 1));
+  return 1 - smoothstep(center, center + width, luma);
+}
+
+/** HIGHLIGHTS: a shelf anchored at the bright end, feathering downward. */
+export function highlightWeight(luma: number, blending: number, balance: number): number {
+  const center = clamp(0.75 + clamp(balance, -1, 1) * 0.35, 0.02, 0.98);
+  const width = lerp(0.08, 0.55, clamp(blending, 0, 1));
+  return smoothstep(center - width, center, luma);
+}
+
+/** MIDTONES: a symmetric bump centered in the tonal range. */
+export function midtoneWeight(luma: number, blending: number, balance: number): number {
+  const center = clamp(0.5 + clamp(balance, -1, 1) * 0.35, 0.02, 0.98);
+  const width = lerp(0.12, 0.5, clamp(blending, 0, 1));
+  return 1 - smoothstep(0, width, Math.abs(luma - center));
+}

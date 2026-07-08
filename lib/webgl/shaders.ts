@@ -1,0 +1,425 @@
+/**
+ * GLSL ES 3.00 sources for the live develop-preview pipeline.
+ *
+ * Now a multi-pass pipeline:
+ *   1-2. Separable Gaussian blur of the source (2 passes → a blurred texture).
+ *   3.   Main shader: samples source + blur, applies develop + local contrast
+ *        (clarity/texture/dehaze use the blur for a high/low-frequency split),
+ *        color grading, vignette, grain, and the creative "lab" effects.
+ *
+ * Kept as plain template strings (not .glsl files) to avoid a webpack loader.
+ */
+
+/** Fullscreen quad from gl_VertexID — shared by every pass. */
+export const VERTEX_SHADER = `#version 300 es
+precision highp float;
+const vec2 POSITIONS[4] = vec2[4](
+  vec2(-1.0, -1.0), vec2( 1.0, -1.0), vec2(-1.0,  1.0), vec2( 1.0,  1.0)
+);
+out vec2 v_uv;
+void main() {
+  vec2 pos = POSITIONS[gl_VertexID];
+  v_uv = vec2((pos.x + 1.0) * 0.5, 1.0 - (pos.y + 1.0) * 0.5);
+  gl_Position = vec4(pos, 0.0, 1.0);
+}
+`;
+
+/** Separable 9-tap Gaussian. `u_dir` is the per-pass step (texel * spread). */
+export const BLUR_FRAGMENT = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+out vec4 outColor;
+uniform sampler2D u_src;
+uniform vec2 u_dir;
+
+const float W0 = 0.20236;
+const float W1 = 0.179044;
+const float W2 = 0.124009;
+const float W3 = 0.067234;
+const float W4 = 0.028532;
+
+void main() {
+  vec3 c = texture(u_src, v_uv).rgb * W0;
+  c += texture(u_src, v_uv + u_dir * 1.0).rgb * W1;
+  c += texture(u_src, v_uv - u_dir * 1.0).rgb * W1;
+  c += texture(u_src, v_uv + u_dir * 2.0).rgb * W2;
+  c += texture(u_src, v_uv - u_dir * 2.0).rgb * W2;
+  c += texture(u_src, v_uv + u_dir * 3.0).rgb * W3;
+  c += texture(u_src, v_uv - u_dir * 3.0).rgb * W3;
+  c += texture(u_src, v_uv + u_dir * 4.0).rgb * W4;
+  c += texture(u_src, v_uv - u_dir * 4.0).rgb * W4;
+  outColor = vec4(c, 1.0);
+}
+`;
+
+export const FRAGMENT_SHADER = `#version 300 es
+precision highp float;
+
+in vec2 v_uv;
+out vec4 outColor;
+
+uniform sampler2D u_image;
+uniform sampler2D u_blur;     // broad blur (clarity / dehaze / bloom)
+uniform sampler2D u_blurFine; // fine blur (texture / noise reduction)
+uniform sampler2D u_curveLut; // 256x1 tone curve
+
+// Crop / rotate (output UV -> source UV)
+uniform vec2 u_cropOrigin;
+uniform vec2 u_cropSize;
+uniform float u_angle;
+uniform float u_srcAspect;
+uniform vec2 u_texel; // 1 / source dimensions
+
+// Tone
+uniform float u_exposure, u_contrast, u_highlights, u_shadows, u_whites, u_blacks;
+uniform vec3 u_wbGain;
+uniform float u_saturation, u_vibrance;
+
+// Presence / local contrast + sharpening + noise reduction
+uniform float u_texture, u_clarity, u_dehaze, u_sharpness, u_lumaNR, u_colorNR;
+
+// Color grading wheels (per-region hue/sat/lum + blending/balance masks)
+uniform vec3 u_shadowHSL, u_midtoneHSL, u_highlightHSL;
+uniform vec2 u_shadowBB, u_midtoneBB, u_highlightBB; // (blending, balance)
+uniform bool u_gradingActive;
+
+// HSL Color Mixer
+uniform vec3 u_hslRed, u_hslOrange, u_hslYellow, u_hslGreen, u_hslAqua, u_hslBlue, u_hslPurple, u_hslMagenta;
+uniform bool u_hslMixerActive;
+
+// Gradient map (Photoshop-style luminance -> color ramp)
+uniform sampler2D u_gradientLut;
+uniform float u_gradientMix;      // 0 = off
+uniform bool u_gradientPreserveLuma;
+
+// Bloom: soft glow bled from bright regions (reuses the local-contrast blur)
+uniform float u_bloom;
+
+// Effects (Lightroom-native): vignette + grain (amount/size/roughness)
+uniform float u_vignette, u_grain, u_grainSize, u_grainRoughness;
+
+float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+float toneWeight(float l, float center, float width) {
+  return 1.0 - smoothstep(0.0, width, abs(l - center));
+}
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+
+// Smooth value noise — bilinearly-interpolated hash. Unlike per-pixel white
+// noise, this yields soft organic clumps, which is what real film grain (silver
+// halide crystals) actually looks like up close.
+float vnoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  float a = hash(i);
+  float b = hash(i + vec2(1.0, 0.0));
+  float c = hash(i + vec2(0.0, 1.0));
+  float d = hash(i + vec2(1.0, 1.0));
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+vec3 rgb2hsv(vec3 c) {
+  vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
+  vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
+  vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));
+  float d = q.x - min(q.w, q.y);
+  float e = 1.0e-10;
+  return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + e)), d / (q.x + e), q.x);
+}
+
+vec3 hsv2rgb(vec3 c) {
+  vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
+  vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
+  return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
+}
+
+vec3 hsl2rgb(vec3 hsl) {
+  float h = hsl.x * 6.0; float s = hsl.y; float l = hsl.z;
+  float c = (1.0 - abs(2.0 * l - 1.0)) * s;
+  float x = c * (1.0 - abs(mod(h, 2.0) - 1.0));
+  float m = l - c * 0.5;
+  vec3 rgb;
+  if (h < 1.0) rgb = vec3(c, x, 0.0);
+  else if (h < 2.0) rgb = vec3(x, c, 0.0);
+  else if (h < 3.0) rgb = vec3(0.0, c, x);
+  else if (h < 4.0) rgb = vec3(0.0, x, c);
+  else if (h < 5.0) rgb = vec3(x, 0.0, c);
+  else rgb = vec3(c, 0.0, x);
+  return rgb + m;
+}
+
+float curveChannel(float c) {
+  return texture(u_curveLut, vec2((clamp(c, 0.0, 1.0) * 255.0 + 0.5) / 256.0, 0.5)).r;
+}
+
+void main() {
+  // --- Crop + straighten ---
+  vec2 uv = u_cropOrigin + v_uv * u_cropSize;
+  vec2 p = uv - 0.5;
+  p.x *= u_srcAspect;
+  float cs = cos(u_angle), sn = sin(u_angle);
+  p = vec2(p.x * cs - p.y * sn, p.x * sn + p.y * cs);
+  p.x /= u_srcAspect;
+  uv = p + 0.5;
+
+  // --- Sample source + blur ---
+  vec3 color = texture(u_image, uv).rgb;
+  // --- White balance, exposure (applied to source AND both blurs so the ---
+  // high/low-frequency split below is clean rather than gain-mismatched) ---
+  float ev = exp2(u_exposure);
+  color *= u_wbGain;
+  color *= ev;
+  vec3 blurBroad = texture(u_blur, uv).rgb * u_wbGain * ev;
+  vec3 blurFine = texture(u_blurFine, uv).rgb * u_wbGain * ev;
+
+  // --- Noise reduction (edge-preserving, reuses the fine blur) ---
+  // Color NR: pull the pixel's CHROMA toward the blurred chroma while keeping
+  // its own luminance — kills colored speckle without softening detail.
+  if (u_colorNR > 0.0) {
+    float y = luma(color);
+    vec3 chroma = color - vec3(y);
+    vec3 chromaBlur = blurFine - vec3(luma(blurFine));
+    color = vec3(y) + mix(chroma, chromaBlur, u_colorNR);
+  }
+  // Luminance NR: shift luma toward the blurred luma, but back off on real
+  // edges (large luma difference) so structure is preserved.
+  if (u_lumaNR > 0.0) {
+    float y = luma(color);
+    float yb = luma(blurFine);
+    float edge = smoothstep(0.05, 0.18, abs(y - yb));
+    color += (yb - y) * u_lumaNR * (1.0 - edge) * 0.9;
+  }
+
+  // --- Local contrast: clarity (broad) + texture (fine), LUMINANCE-ONLY ---
+  // Lightroom-style: clarity operates on broad local contrast in a midtone-weighted
+  // band. Texture only operates on fine surface detail without shifting overall tones.
+
+  float srcLuma = luma(color);
+  float blurFineLuma = luma(blurFine);
+  float blurBroadLuma = luma(blurBroad);
+
+  // Fine detail: high-frequency component (surface texture, pores, fabric weave)
+  float texDetail = srcLuma - blurFineLuma;
+
+  // Broad detail: mid-frequency component (facial contour, object edges)
+  float clarDetail = srcLuma - blurBroadLuma;
+
+  // Lightroom's clarity is heavily midtone-weighted — it protects highlights from
+  // blowing and shadows from clipping. We use a wider bell mask centered at 0.5
+  // with soft falloff at both ends.
+  float clarMidtoneMask = smoothstep(0.0, 0.2, srcLuma) * smoothstep(1.0, 0.75, srcLuma);
+
+  // Edge-aware halo suppression: limit clarity boost where the delta is already
+  // large (those are real edges where halos would appear). Lightroom does this
+  // with an adaptive bilateral filter; we approximate with a sigmoid clamp.
+  float edgeDelta = abs(clarDetail);
+  float haloGuard = 1.0 - smoothstep(0.08, 0.25, edgeDelta);
+
+  // Clarity: broad local contrast, midtone-masked, halo-suppressed
+  float clarBoost = clarDetail * u_clarity * 2.0 * clarMidtoneMask * haloGuard;
+
+  // Texture: fine detail only — no midtone mask needed. The multiplier is gentler
+  // because texture targets subtle surface detail, not bold local contrast.
+  float texBoost = texDetail * u_texture * 1.5;
+
+  // Combine and soft-clip to prevent artifacts at extremes
+  float localLuma = clarBoost + texBoost;
+  color += clamp(localLuma, -0.45, 0.45);
+
+  // Sharpening: fine-radius unsharp mask on luminance, edge-gated so it
+  // enhances real edges instead of amplifying flat-area noise/grain.
+  if (u_sharpness > 0.0) {
+    float sd = texDetail; // srcLuma - blurFineLuma (fine high-frequency)
+    float edgeAmt = smoothstep(0.015, 0.12, abs(sd));
+    color += clamp(sd * u_sharpness * 1.7 * edgeAmt, -0.4, 0.4);
+  }
+
+  if (u_dehaze != 0.0) {
+    // Dehaze ~ local contrast boost in low-contrast (hazy) areas.
+    float localContrast = clamp(abs(clarDetail) * 5.0, 0.0, 1.0);
+    float haze = (1.0 - localContrast);
+    color = (color - 0.5) * (1.0 + u_dehaze * 0.6 * haze) + 0.5;
+    color -= u_dehaze * 0.04 * haze; // hazy regions are usually too bright
+  }
+
+  // --- Tone region controls ---
+  float l = luma(color);
+  color += u_shadows * 0.35 * toneWeight(l, 0.0, 0.5);
+  color += u_highlights * 0.35 * toneWeight(l, 1.0, 0.5);
+  color += u_whites * 0.25 * smoothstep(0.7, 1.0, l);
+  color += u_blacks * 0.25 * smoothstep(0.3, 0.0, l);
+
+  // --- Contrast, curve ---
+  color = (color - 0.5) * (1.0 + u_contrast) + 0.5;
+  color = vec3(curveChannel(color.r), curveChannel(color.g), curveChannel(color.b));
+
+  // --- Saturation, vibrance ---
+  float postLuma = luma(color);
+  vec3 gray = vec3(postLuma);
+  
+  // Basic saturation (linear mix from luma)
+  color = mix(gray, color, 1.0 + u_saturation);
+  
+  // Refined vibrance: boosts muted colors more than saturated ones, and protects skin tones.
+  float mx = max(color.r, max(color.g, color.b));
+  float mn = min(color.r, min(color.g, color.b));
+  float sat = mx - mn;
+  
+  // Skin tone mask: active when Red is dominant over Blue and Green.
+  float skinMask = clamp((color.r - color.b) * 2.0, 0.0, 1.0) * clamp((color.r - color.g) * 2.0, 0.0, 1.0);
+  
+  float vibBoost = u_vibrance * (1.0 - sat) * (1.0 - skinMask * 0.65);
+  color = mix(gray, color, 1.0 + vibBoost);
+
+  // --- HSL Color Mixer ---
+  if (u_hslMixerActive) {
+    vec3 hsv = rgb2hsv(color);
+    
+    // We compute the angular distance on the hue wheel (0..1)
+    // Red=0/360, Orange=30/360, Yellow=60/360, Green=120/360, Aqua=180/360, Blue=240/360, Purple=270/360, Magenta=300/360
+    
+    float h = hsv.x;
+    
+    // Smooth angular distance function (returns 1 at exact match, dropping to 0 at width)
+    // Width of 1/6 (60 degrees) provides smooth, broad overlaps similar to Lightroom
+    #define HUE_MASK(center) smoothstep(1.0/6.0, 0.0, min(abs(h - center), 1.0 - abs(h - center)))
+    
+    vec3 shift = vec3(0.0);
+    
+    float mRed = HUE_MASK(0.0);
+    shift += u_hslRed * mRed;
+    
+    float mOrange = HUE_MASK(30.0/360.0);
+    shift += u_hslOrange * mOrange;
+    
+    float mYellow = HUE_MASK(60.0/360.0);
+    shift += u_hslYellow * mYellow;
+    
+    float mGreen = HUE_MASK(120.0/360.0);
+    shift += u_hslGreen * mGreen;
+    
+    float mAqua = HUE_MASK(180.0/360.0);
+    shift += u_hslAqua * mAqua;
+    
+    float mBlue = HUE_MASK(240.0/360.0);
+    shift += u_hslBlue * mBlue;
+    
+    float mPurple = HUE_MASK(270.0/360.0);
+    shift += u_hslPurple * mPurple;
+    
+    float mMagenta = HUE_MASK(300.0/360.0);
+    shift += u_hslMagenta * mMagenta;
+    
+    // Apply shift: x=Hue (-0.1 to 0.1), y=Sat (-1 to 1), z=Lum (-1 to 1)
+    // Increased hue shift range to ~90 degrees for more dramatic color changes
+    hsv.x = fract(hsv.x + shift.x * 0.25);
+    
+    // Saturation scales multiplicatively for reduction, linearly for boost to max
+    if (shift.y < 0.0) {
+      hsv.y = hsv.y * (1.0 + shift.y);
+    } else {
+      hsv.y = mix(hsv.y, 1.0, shift.y);
+    }
+    
+    // Luminance scales multiplicatively for reduction, linearly for boost to max
+    if (shift.z < 0.0) {
+      hsv.z = hsv.z * (1.0 + shift.z);
+    } else {
+      hsv.z = mix(hsv.z, 1.0, shift.z);
+    }
+    
+    color = hsv2rgb(hsv);
+  }
+
+  // --- Color grading wheels (per-region, fully independent masks) ---
+  // Each region has its OWN blending (mask width) and balance (mask center):
+  //   shadows    = shelf on the dark end feathering up,
+  //   highlights = shelf on the bright end feathering down,
+  //   midtones   = symmetric bump.
+  // Hue is a PURE hue direction (fixed saturation in hsl2rgb) so the wheel's own
+  // saturation controls strength LINEARLY, which reads far more accurately.
+  if (u_gradingActive) {
+    float fl = luma(color);
+
+    float sCenter = clamp(0.25 + u_shadowBB.y * 0.35, 0.02, 0.98);
+    float sWidth = mix(0.08, 0.55, u_shadowBB.x);
+    float sw = 1.0 - smoothstep(sCenter, sCenter + sWidth, fl);
+
+    float hCenter = clamp(0.75 + u_highlightBB.y * 0.35, 0.02, 0.98);
+    float hWidth = mix(0.08, 0.55, u_highlightBB.x);
+    float hw = smoothstep(hCenter - hWidth, hCenter, fl);
+
+    float mCenter = clamp(0.5 + u_midtoneBB.y * 0.35, 0.02, 0.98);
+    float mWidth = mix(0.12, 0.5, u_midtoneBB.x);
+    float mw = 1.0 - smoothstep(0.0, mWidth, abs(fl - mCenter));
+
+    vec3 sTint = hsl2rgb(vec3(u_shadowHSL.x, 1.0, 0.5)) - 0.5;
+    vec3 mTint = hsl2rgb(vec3(u_midtoneHSL.x, 1.0, 0.5)) - 0.5;
+    vec3 hTint = hsl2rgb(vec3(u_highlightHSL.x, 1.0, 0.5)) - 0.5;
+    color += sTint * u_shadowHSL.y * sw * 0.6;
+    color += mTint * u_midtoneHSL.y * mw * 0.6;
+    color += hTint * u_highlightHSL.y * hw * 0.6;
+    color += sw * u_shadowHSL.z * 0.35 + mw * u_midtoneHSL.z * 0.35 + hw * u_highlightHSL.z * 0.35;
+  }
+
+  color = clamp(color, 0.0, 1.0);
+
+  // --- Halo (Pro-Mist diffusion effect) ---
+  // We use the broad blur to bleed out only the extreme highlights,
+  // compositing it back softly for a heavenly glow.
+  if (u_bloom > 0.0) {
+    float haloMask = smoothstep(0.65, 1.0, luma(blurBroad));
+    // Soft, diffused addition
+    color += blurBroad * haloMask * u_bloom * 1.5;
+  }
+
+  // --- Gradient map (luminance -> color ramp, Photoshop-style) ---
+  if (u_gradientMix > 0.0) {
+    float gl = luma(color);
+    vec3 mapped = texture(u_gradientLut, vec2(clamp(gl, 0.0, 1.0), 0.5)).rgb;
+    if (u_gradientPreserveLuma) {
+      // Keep the scene's luminance, borrow only the gradient's chroma.
+      float ml = luma(mapped);
+      mapped += (gl - ml);
+    }
+    color = mix(color, clamp(mapped, 0.0, 1.0), u_gradientMix);
+  }
+
+  // --- Vignette (output/crop space) ---
+  if (u_vignette != 0.0) {
+    float d = distance(v_uv, vec2(0.5));
+    float v = smoothstep(0.75, 0.35, d); // 1 center -> 0 corner
+    if (u_vignette < 0.0) color *= (1.0 + u_vignette * (1.0 - v));
+    else color = mix(color, min(color + 0.5, vec3(1.0)), u_vignette * (1.0 - v));
+  }
+
+  // --- Film grain: Authentic procedural grain that mimics actual film cameras ---
+  if (u_grain > 0.0) {
+    vec2 px = v_uv / u_texel; 
+    float cellPx = mix(1.0, 5.0, u_grainSize);
+    vec2 gp = px / cellPx;
+    
+    // Mix of high-frequency and low-frequency noise for authentic clumps
+    float n1 = vnoise(gp);
+    float n2 = vnoise(gp * 1.8 + vec2(19.0, 7.0));
+    float n3 = hash(floor(gp * 3.0));
+    
+    // Combine noise layers based on roughness
+    float n = mix(mix(n1, n2, 0.5), n3, u_grainRoughness * 0.7);
+    
+    // Roughness increases local contrast of the grain
+    n = mix(n, smoothstep(0.15, 0.85, n), u_grainRoughness * 0.8);
+    n -= 0.5;
+    
+    // Film grain peaks in midtones and fades in deep shadows / blown highlights.
+    // Enhanced roll-off for more realistic cinematic film response.
+    float y = luma(color);
+    float shape = 1.0 - pow(clamp(abs(y - 0.5) * 2.0, 0.0, 1.0), 1.8);
+    shape = clamp(shape, 0.1, 1.0);
+    
+    color += n * u_grain * 0.45 * shape;
+  }
+
+  outColor = vec4(clamp(color, 0.0, 1.0), 1.0);
+}
+`;
