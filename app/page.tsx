@@ -138,6 +138,7 @@ export default function Home() {
   // controls AND the AI copilot read/write this same object.
   const [develop, setDevelop] = useState<DevelopSettings>(DEFAULT_DEVELOP_SETTINGS);
   const [presetName, setPresetName] = useState("Untitled Edit");
+  const [exportScale, setExportScale] = useState<number>(1.0);
   const [rationale, setRationale] = useState<string | null>(null);
 
   // Manual-only edit state, layered on the same live render + XMP export but
@@ -465,7 +466,7 @@ export default function Home() {
   const handleSaveImage = useCallback(async (format: "png" | "jpeg" | "webp") => {
     try {
       const mimeType = `image/${format}`;
-      const blob = await editorRef.current?.capture(mimeType, format === "jpeg" || format === "webp" ? 0.92 : undefined);
+      const blob = await editorRef.current?.capture(mimeType, format === "jpeg" || format === "webp" ? 0.92 : undefined, exportScale);
       if (!blob) return;
       const base = toXmpFileName(presetName).replace(/\.xmp$/, "");
       const ext = format === "jpeg" ? "jpg" : format;
@@ -473,7 +474,7 @@ export default function Home() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save the image.");
     }
-  }, [presetName]);
+  }, [presetName, exportScale]);
 
   const handleCopyXmp = useCallback(async () => {
     if (!xmp) return;
@@ -1171,7 +1172,20 @@ export default function Home() {
               </div>
               <div className="mt-3 grid grid-cols-[1fr_auto] gap-2">
                 <div className="flex overflow-hidden rounded-lg bg-neon text-black">
-                  <span className="flex items-center px-3 text-sm font-semibold bg-black/5">Save</span>
+                  <div className="flex items-center bg-black/5 px-2 border-r border-black/10">
+                    <span className="text-sm font-semibold mr-1">Save</span>
+                    <select 
+                      value={exportScale}
+                      onChange={(e) => setExportScale(Number(e.target.value))}
+                      className="bg-transparent text-xs font-semibold outline-none cursor-pointer"
+                      title="Export Size"
+                    >
+                      <option value={0.5} className="text-black">50%</option>
+                      <option value={1.0} className="text-black">100%</option>
+                      <option value={2.0} className="text-black">200%</option>
+                      <option value={4.0} className="text-black">400%</option>
+                    </select>
+                  </div>
                   <button
                     type="button"
                     onClick={() => handleSaveImage("png")}
