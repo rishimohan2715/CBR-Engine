@@ -81,7 +81,7 @@ function linkProgram(gl: WebGL2RenderingContext, vsSrc: string, fsSrc: string): 
 }
 
 const MAIN_UNIFORMS = [
-  "u_image", "u_blur", "u_blurFine", "u_curveLut", "u_cropOrigin", "u_cropSize",
+  "u_image", "u_blur", "u_blurFine", "u_blurFlipY", "u_blurFineFlipY", "u_curveLut", "u_cropOrigin", "u_cropSize",
   "u_angle", "u_srcAspect", "u_texel", "u_exposure", "u_contrast", "u_highlights",
   "u_shadows", "u_whites", "u_blacks", "u_wbGain", "u_saturation", "u_vibrance",
   "u_texture", "u_clarity", "u_dehaze", "u_sharpness", "u_lumaNR", "u_colorNR", "u_shadowHSL",
@@ -341,10 +341,12 @@ export function createEditorGL(
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, needBroad ? texB : imageTexture);
       gl.uniform1i(mu("u_blur"), 1);
+      gl.uniform1i(mu("u_blurFlipY"), needBroad ? 1 : 0);
 
       gl.activeTexture(gl.TEXTURE4);
       gl.bindTexture(gl.TEXTURE_2D, needFine ? texC : imageTexture);
       gl.uniform1i(mu("u_blurFine"), 4);
+      gl.uniform1i(mu("u_blurFineFlipY"), needFine ? 1 : 0);
 
       gl.activeTexture(gl.TEXTURE2);
       gl.bindTexture(gl.TEXTURE_2D, curveTexture);

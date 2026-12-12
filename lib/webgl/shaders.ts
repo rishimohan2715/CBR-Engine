@@ -145,6 +145,8 @@ out vec4 outColor;
 uniform sampler2D u_image;
 uniform sampler2D u_blur;     // broad blur (clarity / dehaze / bloom)
 uniform sampler2D u_blurFine; // fine blur (texture / noise reduction)
+uniform bool u_blurFlipY;
+uniform bool u_blurFineFlipY;
 uniform sampler2D u_curveLut; // 256x1 tone curve
 
 // Crop / rotate (output UV -> source UV)
@@ -262,8 +264,10 @@ void main() {
   float ev = exp2(u_exposure);
   color *= u_wbGain;
   color *= ev;
-  vec3 blurBroad = texture(u_blur, uv).rgb * u_wbGain * ev;
-  vec3 blurFine = texture(u_blurFine, uv).rgb * u_wbGain * ev;
+  vec2 broadUv = u_blurFlipY ? vec2(uv.x, 1.0 - uv.y) : uv;
+  vec2 fineUv = u_blurFineFlipY ? vec2(uv.x, 1.0 - uv.y) : uv;
+  vec3 blurBroad = texture(u_blur, broadUv).rgb * u_wbGain * ev;
+  vec3 blurFine = texture(u_blurFine, fineUv).rgb * u_wbGain * ev;
 
   // --- Noise reduction (edge-preserving, reuses the fine blur) ---
   // Color NR: pull the pixel's CHROMA toward the blurred chroma while keeping
