@@ -10,10 +10,10 @@ const FEATURES = [
 
 function StudioGraphics() {
   return (
-    <div className="relative mx-auto flex h-[300px] w-full max-w-[560px] items-center justify-center sm:h-[390px]" aria-hidden="true">
-      <div className="hero-logo-glow absolute h-40 w-40 rounded-full bg-amber-400/20 blur-[68px] sm:h-56 sm:w-56" />
-      <div className="hero-logo-spin relative text-amber-300 drop-shadow-[0_0_24px_rgba(251,191,36,.8)]">
-        <Logo size={160} />
+    <div className="relative mx-auto flex h-[min(84vw,360px)] w-full max-w-[560px] items-center justify-center sm:h-[400px] lg:h-[460px]" aria-hidden="true">
+      <div className="hero-logo-glow absolute h-[min(78vw,340px)] w-[min(78vw,340px)] rounded-full bg-amber-400/20 blur-[90px] sm:h-[380px] sm:w-[380px]" />
+      <div className="hero-logo-spin relative h-[min(78vw,330px)] w-[min(78vw,330px)] text-amber-300 drop-shadow-[0_0_32px_rgba(251,191,36,.8)] sm:h-[360px] sm:w-[360px] lg:h-[min(38vw,460px)] lg:w-[min(38vw,460px)]">
+        <Logo size={460} className="h-full w-full" />
       </div>
     </div>
   );

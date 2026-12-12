@@ -117,7 +117,6 @@ export default function PreviewColumn({ editorRef, onFile }: Props) {
                 effects={effects}
                 crop={cropMode ? { ...DEFAULT_CROP, angle: crop.angle } : crop}
                 disableBeforeGesture={cropMode}
-                boundHeight={!cropMode}
                 mask={mask ?? undefined}
                 localAdjustment={masking.adjustment}
                 maskOverlay={activeTab === "local" && masking.showOverlay}

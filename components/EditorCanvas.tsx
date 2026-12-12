@@ -45,7 +45,6 @@ interface EditorCanvasProps {
   effects?: EffectSettings;
   gradient?: GradientMapState;
   disableBeforeGesture?: boolean;
-  boundHeight?: boolean;
   mask?: RegionMask;
   localAdjustment?: LocalAdjustment;
   maskOverlay?: boolean;
@@ -75,7 +74,6 @@ function EditorCanvas({
   effects = DEFAULT_EFFECTS,
   gradient,
   disableBeforeGesture,
-  boundHeight = true,
   mask,
   localAdjustment,
   maskOverlay,
@@ -262,7 +260,14 @@ function EditorCanvas({
         const dx = e.clientX - lastPanPos.current.x;
         const dy = e.clientY - lastPanPos.current.y;
         lastPanPos.current = { x: e.clientX, y: e.clientY };
-        setPan((p) => ({ x: p.x + dx, y: p.y + dy }));
+        const canvas = canvasRef.current;
+        const scale = zoomRef.current;
+        const maxX = canvas ? (canvas.clientWidth * (scale - 1)) / 2 : Infinity;
+        const maxY = canvas ? (canvas.clientHeight * (scale - 1)) / 2 : Infinity;
+        setPan((p) => ({
+          x: clamp(p.x + dx, -maxX, maxX),
+          y: clamp(p.y + dy, -maxY, maxY),
+        }));
       },
       []
     );
@@ -300,22 +305,15 @@ function EditorCanvas({
       );
     }
 
-    // Use object-fit and contain to avoid 4:3 squishing
-    const canvasStyle: React.CSSProperties = boundHeight
-      ? { 
-          maxWidth: "100%", 
-          maxHeight: "85vh", 
-          width: "auto", 
-          height: "auto",
-          objectFit: "contain",
-          transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
-          transition: isPanning.current ? "none" : "transform 0.2s cubic-bezier(0.2, 0, 0, 1)"
-        }
-      : { 
-          width: "100%", 
-          height: "auto",
-          objectFit: "contain",
-        };
+    // Keep the full source visible at its native aspect ratio in every tool
+    // mode. CSS caps the rendered size against both the viewport and panel.
+    const canvasStyle: React.CSSProperties = {
+      width: "auto",
+      height: "auto",
+      objectFit: "contain",
+      transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+      transition: isPanning.current ? "none" : "transform 0.2s cubic-bezier(0.2, 0, 0, 1)",
+    };
 
     const cursorClass = zoomMode 
       ? (zoom === 1 ? "cursor-zoom-in" : (isPanning.current ? "cursor-grabbing" : "cursor-grab"))
@@ -335,7 +333,7 @@ function EditorCanvas({
       >
         <canvas
           ref={canvasRef}
-          className={["block touch-none select-none", cursorClass].join(" ")}
+          className={["editor-photo-canvas block select-none", zoomMode ? "touch-none" : "touch-pan-y", cursorClass].join(" ")}
           style={canvasStyle}
         />
 

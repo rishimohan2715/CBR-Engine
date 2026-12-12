@@ -19,6 +19,21 @@ html {
   scroll-behavior: smooth;
 }
 
+/* Photo frame: preserve the image's source ratio while keeping the whole frame
+   inside shorter mobile browser viewports (including dynamic Safari chrome). */
+.editor-photo-canvas {
+  max-width: 100%;
+  max-height: min(85vh, 900px);
+  max-height: min(85svh, 900px);
+}
+
+@media (max-width: 640px) {
+  .editor-photo-canvas {
+    max-height: min(68vh, 640px);
+    max-height: min(68svh, 640px);
+  }
+}
+
 /* Fade-in animation for sections */
 @keyframes fadeInUp {
   from {
@@ -47,30 +62,30 @@ html {
 
 /* Interactive tone slider thumb — a neon dot matching the app's accent color. */
 .tone-slider-input {
-  height: 12px;
+  height: 32px;
 }
 .tone-slider-input::-webkit-slider-runnable-track {
-  height: 1.5px;
+  height: 2px;
   background: transparent;
 }
 .tone-slider-input::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 12px;
-  height: 12px;
-  margin-top: -5.25px;
+  width: 16px;
+  height: 16px;
+  margin-top: -7px;
   border-radius: 999px;
   background: #f59e0b;
   box-shadow: 0 0 8px rgba(245, 158, 11, 0.7);
   cursor: pointer;
 }
 .tone-slider-input::-moz-range-track {
-  height: 1.5px;
+  height: 2px;
   background: transparent;
 }
 .tone-slider-input::-moz-range-thumb {
-  width: 12px;
-  height: 12px;
+  width: 16px;
+  height: 16px;
   border: none;
   border-radius: 999px;
   background: #f59e0b;

@@ -6,7 +6,7 @@
  * amber accent and needs no external asset (keeps the strict-CSP/offline story
  * intact). `size` controls the glyph; the surrounding tile lives in the header.
  */
-export default function Logo({ size = 26 }: { size?: number }) {
+export default function Logo({ size = 26, className = "" }: { size?: number; className?: string }) {
   return (
     <svg
       width={size}
@@ -14,7 +14,7 @@ export default function Logo({ size = 26 }: { size?: number }) {
       viewBox="0 0 24 24"
       fill="none"
       aria-hidden
-      className="drop-shadow-[0_0_6px_rgba(245,158,11,0.55)]"
+      className={`drop-shadow-[0_0_6px_rgba(245,158,11,0.55)] ${className}`}
     >
       <defs>
         <linearGradient id="cbr-iris" x1="3" y1="3" x2="21" y2="21" gradientUnits="userSpaceOnUse">

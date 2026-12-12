@@ -33,7 +33,7 @@ export default function ToneSlider({
   const display = step < 1 ? value.toFixed(2) : String(Math.round(value));
 
   return (
-    <div className="grid grid-cols-[130px_1fr_56px] items-center gap-3">
+    <div className="grid grid-cols-[90px_1fr_48px] items-center gap-2 sm:grid-cols-[130px_1fr_56px] sm:gap-3">
       <span className="text-xs text-gray-400">{label}</span>
       <div className="relative flex items-center">
         <span
