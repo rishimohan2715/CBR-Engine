@@ -556,9 +556,16 @@ void main() {
   color = clamp(color, 0.0, 1.0);
 
   // --- Halo (Pro-Mist diffusion effect) ---
+  // A diffusion filter scatters light out of anything reasonably bright, not
+  // only out of near-white. Blurring pulls peak luma well below the source's,
+  // so the old near-white gate almost never opened and the slider did little
+  // until its very top end. The softer knee lets midtones contribute, which
+  // also produces the shadow lift a real Pro-Mist gives.
   if (u_bloom > 0.0) {
-    float haloMask = smoothstep(0.65, 1.0, luma(blurBroad));
-    color += blurBroad * haloMask * u_bloom * 1.5;
+    float knee = smoothstep(0.1, 0.55, luma(blurBroad));
+    vec3 glow = clamp(blurBroad * knee * u_bloom * 1.2, 0.0, 1.0);
+    // Screen blend so the diffusion rolls off instead of clipping to white.
+    color = 1.0 - (1.0 - color) * (1.0 - glow);
   }
 
   // --- Film halation ---
