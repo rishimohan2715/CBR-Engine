@@ -133,7 +133,13 @@ function EditorCanvas({
       ...gradientFrame,
       ...maskFrame,
     });
-    frameRef.current = { settings, curveLut, crop, effects, ...gradientFrame, ...maskFrame };
+    // The zoom tool magnifies the canvas with a CSS transform, so a capped
+    // preview would be magnified rather than resolved. Pixel-peeping renders
+    // at native size; the fit view stays capped.
+    frameRef.current = {
+      settings, curveLut, crop, effects, ...gradientFrame, ...maskFrame,
+      fullResolution: zoomMode,
+    };
 
     const renderBefore = useCallback(() => {
       glRef.current?.render({
@@ -158,7 +164,10 @@ function EditorCanvas({
         if (!gl) throw new Error("Editor not ready.");
         if (!canvasRef.current) throw new Error("Canvas not ready.");
 
-        gl.render({ ...frameRef.current, maskOverlay: false });
+        // Previews render capped for speed, so the canvas must be re-rendered
+        // at native size before it is read — otherwise the saved file would be
+        // the downscaled preview. The restore below puts the cap back.
+        gl.render({ ...frameRef.current, maskOverlay: false, fullResolution: true });
         let blob: Blob;
         try {
           blob = await gl.capture(type, quality);
@@ -196,8 +205,11 @@ function EditorCanvas({
 
     useEffect(() => {
       if (peeking) return;
-      glRef.current?.render({ settings, curveLut, crop, effects, ...gradientFrame, ...maskFrame });
-    }, [settings, curveLut, crop, effects, gradientFrame, maskFrame, peeking]);
+      glRef.current?.render({
+        settings, curveLut, crop, effects, ...gradientFrame, ...maskFrame,
+        fullResolution: zoomMode,
+      });
+    }, [settings, curveLut, crop, effects, gradientFrame, maskFrame, peeking, zoomMode]);
 
     // Native scroll-to-zoom listener
     useEffect(() => {

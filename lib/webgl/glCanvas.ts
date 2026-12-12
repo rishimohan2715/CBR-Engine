@@ -40,6 +40,12 @@ export interface RenderFrame {
   localAdjustment?: LocalAdjustment;
   maskOverlay?: boolean;
   maskOverlayColor?: [number, number, number];
+  /**
+   * Render at the image's native size instead of the preview cap. Export needs
+   * it so the saved file is full resolution; the zoom tool needs it so
+   * pixel-peeping shows real detail rather than a magnified preview.
+   */
+  fullResolution?: boolean;
 }
 
 export interface EditorGL {
@@ -93,7 +99,7 @@ const MAIN_UNIFORMS = [
   "u_bloom", "u_vignette", "u_grain", "u_grainSize", "u_grainRoughness",
   "u_halation", "u_halationTint", "u_halo", "u_bloomTex", "u_glowFlipY",
   "u_ca", "u_leak", "u_leakAngle", "u_leakTint", "u_bleach",
-  "u_cornerSoft", "u_dust", "u_outAspect",
+  "u_cornerSoft", "u_dust", "u_outAspect", "u_renderScale",
   "u_mask", "u_maskActive", "u_maskExposure", "u_maskTemp", "u_maskSat",
   "u_maskContrast", "u_maskStrength", "u_maskOverlay", "u_maskOverlayColor",
 ] as const;
@@ -111,6 +117,9 @@ const FINE_SPREAD = 1.5; // small-radius blur: texture / noise reduction
 // source combs over small highlights instead of blurring them. Downsampling
 // first keeps the step within a texel or two of the buffer, which is what
 // makes the result a smooth glow rather than a sparse sample.
+// Longest side a preview render is allowed to reach. Export and the zoom tool
+// bypass it via RenderFrame.fullResolution.
+const PREVIEW_MAX_DIM = 2048;
 const GLOW_MAX_DIM = 256;
 const BLOOM_SPREAD_FRACTION = 0.016; // Pro-Mist diffusion: tighter
 const HALO_SPREAD_FRACTION = 0.05; // film halation: wider
@@ -444,8 +453,20 @@ export function createEditorGL(
 
       const quarterTurn = ((Math.round((crop.rotation ?? 0) / 90) % 4) + 4) % 4;
       const swapsDimensions = quarterTurn % 2 === 1;
-      const outW = Math.max(1, Math.round((swapsDimensions ? srcHeight * crop.h : srcWidth * crop.w)));
-      const outH = Math.max(1, Math.round((swapsDimensions ? srcWidth * crop.w : srcHeight * crop.h)));
+      const fullW = Math.max(1, Math.round((swapsDimensions ? srcHeight * crop.h : srcWidth * crop.w)));
+      const fullH = Math.max(1, Math.round((swapsDimensions ? srcWidth * crop.w : srcHeight * crop.h)));
+
+      // A fit-to-window preview of a 24MP frame is displayed a few hundred CSS
+      // pixels wide, so rendering it at camera resolution costs a full-size
+      // canvas and millions of fragments per slider tick for detail that never
+      // reaches the screen. Previews render capped; `fullResolution` renders at
+      // native size and is what export and the zoom tool ask for.
+      const renderScale = frame.fullResolution
+        ? 1
+        : Math.min(1, PREVIEW_MAX_DIM / Math.max(fullW, fullH));
+      const outW = Math.max(1, Math.round(fullW * renderScale));
+      const outH = Math.max(1, Math.round(fullH * renderScale));
+
       if (needFlare && (outW !== flareOutW || outH !== flareOutH)) allocFlareTargets(outW, outH);
       if (canvas.width !== outW || canvas.height !== outH) {
         canvas.width = outW;
@@ -559,6 +580,7 @@ export function createEditorGL(
       // Both glow textures come out of the same chain, so they share one flip.
       gl.uniform1i(mu("u_glowFlipY"), needHalo || needBloom ? 1 : 0);
       gl.uniform1f(mu("u_outAspect"), outH === 0 ? 1 : outW / outH);
+      gl.uniform1f(mu("u_renderScale"), renderScale);
       gl.uniform1f(mu("u_ca"), fx.ca);
       gl.uniform1f(mu("u_leak"), fx.leak);
       gl.uniform1f(mu("u_leakAngle"), fx.leakAngle);

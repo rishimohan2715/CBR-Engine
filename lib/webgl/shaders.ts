@@ -264,6 +264,7 @@ uniform sampler2D u_halo;
 uniform sampler2D u_bloomTex;
 uniform bool u_glowFlipY;
 uniform float u_outAspect;
+uniform float u_renderScale;
 uniform float u_cornerSoft;
 uniform float u_dust;
 uniform float u_ca;
@@ -703,7 +704,10 @@ void main() {
   if (u_grain > 0.0) {
     // Work in output pixels so grain size stays consistent in the exported
     // image regardless of source dimensions, crop, or display scale.
-    float cellPx = mix(0.85, 5.5, pow(u_grainSize, 1.15));
+    // Grain is sized in output pixels, so a capped preview would otherwise
+    // show coarser grain than the export. Scaling the cell by the render
+    // scale keeps the grain the same size RELATIVE to the frame in both.
+    float cellPx = mix(0.85, 5.5, pow(u_grainSize, 1.15)) * u_renderScale;
     vec2 gp = gl_FragCoord.xy / cellPx;
     vec2 cell = floor(gp);
     float softGrain = 0.5 * (vnoise(gp) + vnoise(gp * 1.7 + vec2(17.0, 31.0)));
