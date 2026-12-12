@@ -8,8 +8,8 @@
  * browsers cannot decode raw sensor data natively. So we decode it ourselves:
  * read the CFA strips, bin each 2x2 Bayer quad into one RGB pixel (no full
  * demosaic — a bin is enough for a downsampled preview + histogram), apply
- * black/white-level normalization, as-shot white balance, an auto-exposure
- * gain, and an sRGB transfer curve. The result is a neutral "default render"
+ * black/white-level normalization, as-shot white balance, the DNG baseline
+ * exposure, and an sRGB transfer curve. The result is a neutral "default render"
  * equivalent to what an embedded preview would have shown.
  *
  * Scope: handles UNCOMPRESSED (Compression=1) single-plane CFA DNGs, which is
@@ -47,6 +47,8 @@ interface CfaHeader {
   samplesPerPixel: number;
   blackLevel: number;
   whiteLevel: number;
+  /** DNG's suggested baseline exposure compensation, in EV. */
+  baselineExposure: number;
   /** As-shot neutral in camera RGB [R, G, B]. */
   asShotNeutral: [number, number, number];
   /** 2x2 CFA color per position, row-major: [ (0,0),(0,1),(1,0),(1,1) ] as 0=R,1=G,2=B. */
@@ -155,6 +157,7 @@ async function parseCfaHeader(bytes: Uint8Array): Promise<CfaHeader> {
     samplesPerPixel: num(ifd0.SamplesPerPixel, 1),
     blackLevel: num(ifd0.BlackLevel, 0),
     whiteLevel: num(ifd0.WhiteLevel, whiteDefault),
+    baselineExposure: num(ifd0.BaselineExposure, 0),
     asShotNeutral: ((): [number, number, number] => {
       const a = toNumberArray(ifd0.AsShotNeutral);
       const r = a[0] && a[0] > 0 ? a[0] : 1;
@@ -321,13 +324,10 @@ export async function decodeCfaToRgba(buffer: ArrayBuffer): Promise<DecodedRaw> 
     }
   }
 
-  // Auto-exposure: bring the mean linear luminance to a mid target.
-  let lumSum = 0;
-  for (let i = 0; i < R.length; i++) {
-    lumSum += 0.299 * R[i]! + 0.587 * G[i]! + 0.114 * B[i]!;
-  }
-  const meanLin = lumSum / Math.max(1, R.length);
-  const gain = Math.min(16, Math.max(1, 0.4 / Math.max(1e-4, meanLin)));
+  // Do not normalize exposure from the image's average brightness: dark scenes
+  // can otherwise receive a huge gain, washing out skies and lifting shadows.
+  // DNG BaselineExposure is the camera/profile-provided compensation instead.
+  const baselineGain = Math.pow(2, header.baselineExposure);
 
   // Encode into an RGBA buffer, applying orientation.
   const { dstW, dstH, map } = orientedDimensions(outW, outH, header.orientation);
@@ -336,9 +336,9 @@ export async function decodeCfaToRgba(buffer: ArrayBuffer): Promise<DecodedRaw> 
   for (let y = 0; y < outH; y++) {
     for (let x = 0; x < outW; x++) {
       const si = y * outW + x;
-      const r = Math.round(encodeSrgb(R[si]! * gain) * 255);
-      const g = Math.round(encodeSrgb(G[si]! * gain) * 255);
-      const b = Math.round(encodeSrgb(B[si]! * gain) * 255);
+      const r = Math.round(encodeSrgb(R[si]! * baselineGain) * 255);
+      const g = Math.round(encodeSrgb(G[si]! * baselineGain) * 255);
+      const b = Math.round(encodeSrgb(B[si]! * baselineGain) * 255);
       const [dx, dy] = map(x, y);
       const di = (dy * dstW + dx) * 4;
       rgba[di] = r;

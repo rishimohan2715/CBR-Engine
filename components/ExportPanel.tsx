@@ -29,8 +29,6 @@ export default function ExportPanel({
   const develop = useEditorStore((s) => s.develop);
   const presetName = useEditorStore((s) => s.presetName);
   const setPresetName = useEditorStore((s) => s.setPresetName);
-  const exportScale = useEditorStore((s) => s.exportScale);
-  const setExportScale = useEditorStore((s) => s.setExportScale);
   const curvePoints = useEditorStore((s) => s.curvePoints);
   const crop = useEditorStore((s) => s.crop);
   const undo = useEditorStore((s) => s.undo);
@@ -48,7 +46,7 @@ export default function ExportPanel({
     return buildXmp(presetName, develop, { curvePoints, crop });
   }, [hasImage, presetName, develop, curvePoints, crop]);
 
-  if (!hasImage || !xmp) return null;
+  if (!ingestion || !stats || !xmp) return null;
 
   return (
     <div className="rounded-2xl border border-edge bg-panel/60 p-5">
@@ -96,17 +94,9 @@ export default function ExportPanel({
         <div className="flex overflow-hidden rounded-lg bg-neon text-black">
           <div className="flex items-center bg-black/5 px-2 border-r border-black/10">
             <span className="text-sm font-semibold mr-1">Save</span>
-            <select
-              value={exportScale}
-              onChange={(e) => setExportScale(Number(e.target.value))}
-              className="bg-transparent text-xs font-semibold outline-none cursor-pointer"
-              title="Export Size"
-            >
-              <option value={0.5} className="text-black">50%</option>
-              <option value={1.0} className="text-black">100%</option>
-              <option value={2.0} className="text-black">200%</option>
-              <option value={4.0} className="text-black">400%</option>
-            </select>
+            <span className="whitespace-nowrap text-[10px] font-semibold" title={`Original preview dimensions: ${ingestion.preview.width} × ${ingestion.preview.height} pixels`}>
+              Native size
+            </span>
           </div>
           <button type="button" onClick={() => onSaveImage("png")} className="flex-1 px-2 py-2 text-xs font-bold transition hover:bg-amber-400">PNG</button>
           <button type="button" onClick={() => onSaveImage("jpeg")} className="flex-1 border-l border-black/10 px-2 py-2 text-xs font-bold transition hover:bg-amber-400">JPG</button>
@@ -116,6 +106,10 @@ export default function ExportPanel({
           Download .xmp
         </button>
       </div>
+      <p className="mt-2 text-[11px] text-gray-500">
+        {ingestion.preview.width} × {ingestion.preview.height} px · PNG is lossless; JPG and WebP use maximum quality.
+        {ingestion.preview.fromEmbeddedThumbnail ? " This RAW file is using its embedded preview." : ""}
+      </p>
 
       <div className="mt-2 grid grid-cols-3 gap-2">
         <button type="button" onClick={onSaveToLibrary} title="Cache this image + its edit in your library" className="rounded-lg border border-edge bg-black/20 px-2 py-2 text-xs font-semibold text-gray-300 transition hover:border-neon/50 hover:text-neon">

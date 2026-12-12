@@ -40,12 +40,11 @@ function bitmapToDataUrl(bmp: ImageBitmap, maxSide: number | null, quality: numb
   return bitmapToCanvas(bmp, maxSide).toDataURL("image/jpeg", quality);
 }
 
-function bitmapToBlob(bmp: ImageBitmap, maxSide: number | null, quality: number): Promise<Blob> {
+function bitmapToPngBlob(bmp: ImageBitmap): Promise<Blob> {
   return new Promise((resolve, reject) => {
-    bitmapToCanvas(bmp, maxSide).toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error("Blob export failed."))),
-      "image/jpeg",
-      quality
+    bitmapToCanvas(bmp, null).toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error("Lossless image export failed."))),
+      "image/png"
     );
   });
 }
@@ -204,7 +203,9 @@ export function useEditorActions() {
     const s = store.getState();
     try {
       const mimeType = `image/${format}`;
-      const blob = await editorRef.current?.capture(mimeType, format === "jpeg" || format === "webp" ? 0.92 : undefined, s.exportScale);
+      // Keep lossy exports at the browser encoder's maximum quality. PNG remains
+      // the lossless option for users who want every rendered pixel preserved.
+      const blob = await editorRef.current?.capture(mimeType, format === "jpeg" || format === "webp" ? 1 : undefined);
       if (!blob) return;
       const base = toXmpFileName(s.presetName).replace(/\.xmp$/, "");
       const ext = format === "jpeg" ? "jpg" : format;
@@ -231,7 +232,9 @@ export function useEditorActions() {
     if (!s.ingestion || !s.stats) return;
     try {
       const base = s.ingestion.preview.bitmap;
-      const baseBlob = await bitmapToBlob(base, 1600, 0.85);
+      // The library's editable source must retain native dimensions and avoid
+      // another lossy JPEG pass; thumbnails are separate and can stay small.
+      const baseBlob = await bitmapToPngBlob(base);
       let thumb = bitmapToDataUrl(base, 480, 0.8);
       try {
         const blob = await editorRef.current?.capture();

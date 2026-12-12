@@ -114,7 +114,7 @@ Ollama route at a different host or model.
   preview — the file is nothing but the sensor mosaic. For these,
   [lib/rawDecode.ts](lib/rawDecode.ts) decodes the uncompressed CFA (Bayer) data
   directly: it bins each 2×2 quad into an RGB pixel, applies black/white-level
-  normalization, as-shot white balance, auto-exposure and an sRGB curve, and
+  normalization, as-shot white balance, DNG baseline exposure and an sRGB curve, and
   honors EXIF orientation. Compressed/lossless-JPEG raw is detected and reported
   with a clear message rather than failing opaquely.
 - AI output is defensively re-clamped to valid ranges in
