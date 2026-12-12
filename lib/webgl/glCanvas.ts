@@ -90,13 +90,14 @@ const MAIN_UNIFORMS = [
   "u_hslRed", "u_hslOrange", "u_hslYellow", "u_hslGreen", "u_hslAqua",
   "u_hslBlue", "u_hslPurple", "u_hslMagenta", "u_hslMixerActive",
   "u_bloom", "u_vignette", "u_grain", "u_grainSize", "u_grainRoughness",
-  "u_halation", "u_halationTint",
+  "u_halation", "u_halationTint", "u_halo",
   "u_mask", "u_maskActive", "u_maskExposure", "u_maskTemp", "u_maskSat",
   "u_maskContrast", "u_maskStrength", "u_maskOverlay", "u_maskOverlayColor",
 ] as const;
 
 const BROAD_SPREAD = 5.0; // large-radius blur: clarity / dehaze / bloom
 const FINE_SPREAD = 1.5; // small-radius blur: texture / noise reduction
+const HALO_SPREAD_FRACTION = 0.04; // halation blur radius as a fraction of image width
 
 const FULL_FRAME: CropState = { x: 0, y: 0, w: 1, h: 1, angle: 0 };
 
@@ -212,9 +213,11 @@ export function createEditorGL(
   const fbA = gl.createFramebuffer();
   const fbB = gl.createFramebuffer();
   const fbC = gl.createFramebuffer();
+  const fbHalo = gl.createFramebuffer();
   let texA: WebGLTexture | null = null;
   let texB: WebGLTexture | null = null;
   let texC: WebGLTexture | null = null;
+  let texHalo: WebGLTexture | null = null;
 
   // Flare pipeline FBOs (quarter resolution for performance)
   const fbFlareThresh = gl.createFramebuffer();
@@ -255,16 +258,19 @@ export function createEditorGL(
   };
 
   const allocBlurTargets = () => {
-    for (const t of [texA, texB, texC]) if (t) gl.deleteTexture(t);
+    for (const t of [texA, texB, texC, texHalo]) if (t) gl.deleteTexture(t);
     texA = makeColorTexture(gl, srcWidth, srcHeight);
     texB = makeColorTexture(gl, srcWidth, srcHeight);
     texC = makeColorTexture(gl, srcWidth, srcHeight);
+    texHalo = makeColorTexture(gl, srcWidth, srcHeight);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbA);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texA, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbB);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texB, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbC);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texC, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbHalo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texHalo, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
     allocFlareTargets(srcWidth, srcHeight);
@@ -314,13 +320,15 @@ export function createEditorGL(
       const u = settingsToUniforms(frame.settings);
       const fx = effectsToUniforms(frame.effects ?? DEFAULT_EFFECTS);
       const crop = frame.crop ?? FULL_FRAME;
-      // Broad blur feeds clarity/dehaze/bloom/halation; fine blur feeds texture + NR.
-      const needBroad = u.needsBroadBlur || fx.bloom > 0 || fx.halation > 0;
+      // Broad blur feeds clarity/dehaze/bloom; fine blur feeds texture + NR.
+      const needBroad = u.needsBroadBlur || fx.bloom > 0;
       const needFine = u.needsFineBlur;
+      const needHalo = fx.halation > 0;
       const needFlare = fx.flareIntensity > 0;
 
       if (needBroad) runBlurPass(BROAD_SPREAD, fbB);
       if (needFine) runBlurPass(FINE_SPREAD, fbC);
+      if (needHalo) runBlurPass(Math.max(2, srcWidth * HALO_SPREAD_FRACTION), fbHalo);
 
       const outW = Math.max(1, Math.round(srcWidth * crop.w));
       const outH = Math.max(1, Math.round(srcHeight * crop.h));
@@ -415,6 +423,9 @@ export function createEditorGL(
       gl.uniform1f(mu("u_grainRoughness"), u.grainRoughness);
       gl.uniform1f(mu("u_halation"), fx.halation);
       gl.uniform3fv(mu("u_halationTint"), fx.halationTint);
+      gl.activeTexture(gl.TEXTURE6);
+      gl.bindTexture(gl.TEXTURE_2D, needHalo ? texHalo : imageTexture);
+      gl.uniform1i(mu("u_halo"), 6);
 
       const mask = frame.mask;
       const local = frame.localAdjustment;

@@ -190,6 +190,7 @@ uniform float u_vignette, u_grain, u_grainSize, u_grainRoughness;
 // Film halation: warm glow bleeding from bright highlights through the film base
 uniform float u_halation;
 uniform vec3 u_halationTint;
+uniform sampler2D u_halo;
 uniform sampler2D u_mask;
 uniform bool u_maskActive;
 uniform float u_maskExposure, u_maskTemp, u_maskSat, u_maskContrast, u_maskStrength;
@@ -474,11 +475,11 @@ void main() {
   // Light bouncing off the film base creates a warm red/orange glow around
   // bright highlights — the signature look of real celluloid.
   if (u_halation > 0.0) {
-    float hlMask = smoothstep(0.55, 0.95, luma(blurBroad));
-    vec3 halGlow = u_halationTint * hlMask * luma(blurBroad);
-    // Screen blend: color + glow - color*glow
-    vec3 screened = color + halGlow - color * halGlow;
-    color = mix(color, screened, u_halation * 1.2);
+    vec3 halo = texture(u_halo, uv).rgb * u_wbGain * ev;
+    float haloL = luma(halo);
+    float knee = smoothstep(0.08, 0.5, haloL);
+    vec3 glow = clamp(u_halationTint * haloL * knee * 2.8 * u_halation, 0.0, 1.0);
+    color = 1.0 - (1.0 - color) * (1.0 - glow);
   }
 
   // --- Gradient map (luminance -> color ramp, Photoshop-style) ---
