@@ -1,13 +1,13 @@
 "use client";
 
 import {
-  forwardRef,
   useCallback,
   useEffect,
   useImperativeHandle,
   useMemo,
   useRef,
   useState,
+  type Ref,
 } from "react";
 import { createEditorGL, type EditorGL, type RenderFrame } from "@/lib/webgl";
 import { buildCurveLut, isIdentityCurve } from "@/lib/curve";
@@ -31,25 +31,19 @@ export interface EditorCanvasHandle {
   render(settings: DevelopSettings): void;
   /** Export the current rendered frame as a blob in the specified format. */
   capture(type?: string, quality?: number, scale?: number): Promise<Blob>;
+  /** The live <canvas> element, for callers that need to read its pixels directly (e.g. the scope). */
+  getCanvas(): HTMLCanvasElement | null;
 }
 
 interface EditorCanvasProps {
+  ref?: Ref<EditorCanvasHandle>;
   preview: ImagePreview;
   settings: DevelopSettings;
   curvePoints: CurvePoint[];
   crop: CropState;
-  /** Optional creative lab effects (baked into the preview/PNG, not the XMP). */
   effects?: EffectSettings;
-  /** Optional gradient-map effect (baked into the preview/PNG, not the XMP). */
   gradient?: GradientMapState;
-  /** When true, disable the press-and-hold "show original" gesture (crop mode). */
   disableBeforeGesture?: boolean;
-  /**
-   * When true (default), the preview is capped to fit within the viewport
-   * (aspect-preserving) so it never forces page scroll or gets cropped. Crop
-   * mode passes false so the canvas fills its wrapper exactly, matching
-   * CropOverlay's `absolute inset-0` assumption.
-   */
   boundHeight?: boolean;
 }
 
@@ -67,20 +61,17 @@ function clamp(v: number, min: number, max: number): number {
  * redraw. Press-and-hold to peek the original. Toggle the zoom tool for native
  * pan and zoom on the canvas itself.
  */
-const EditorCanvas = forwardRef<EditorCanvasHandle, EditorCanvasProps>(
-  function EditorCanvas(
-    {
-      preview,
-      settings,
-      curvePoints,
-      crop,
-      effects = DEFAULT_EFFECTS,
-      gradient,
-      disableBeforeGesture,
-      boundHeight = true,
-    },
-    ref
-  ) {
+function EditorCanvas({
+  ref,
+  preview,
+  settings,
+  curvePoints,
+  crop,
+  effects = DEFAULT_EFFECTS,
+  gradient,
+  disableBeforeGesture,
+  boundHeight = true,
+}: EditorCanvasProps) {
     const wrapperRef = useRef<HTMLDivElement>(null);
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const glRef = useRef<EditorGL | null>(null);
@@ -177,13 +168,20 @@ const EditorCanvas = forwardRef<EditorCanvasHandle, EditorCanvasProps>(
         
         return blob;
       },
+      getCanvas() {
+        return canvasRef.current;
+      },
     }));
+
+    // Bumped by the context-restored handler to force the setup effect below
+    // to tear down and recreate the GL context + textures from scratch.
+    const [glGeneration, setGlGeneration] = useState(0);
 
     useEffect(() => {
       const canvas = canvasRef.current;
       if (!canvas) return;
       try {
-        const gl = createEditorGL(canvas);
+        const gl = createEditorGL(canvas, () => setGlGeneration((g) => g + 1));
         glRef.current = gl;
         gl.loadTexture(preview.bitmap);
         gl.render(frameRef.current);
@@ -195,7 +193,7 @@ const EditorCanvas = forwardRef<EditorCanvasHandle, EditorCanvasProps>(
         glRef.current?.dispose();
         glRef.current = null;
       };
-    }, [preview]);
+    }, [preview, glGeneration]);
 
     useEffect(() => {
       if (peeking) return;
@@ -349,7 +347,6 @@ const EditorCanvas = forwardRef<EditorCanvasHandle, EditorCanvasProps>(
         )}
       </div>
     );
-  }
-);
+}
 
 export default EditorCanvas;

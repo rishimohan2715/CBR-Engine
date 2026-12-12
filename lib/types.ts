@@ -221,6 +221,18 @@ export interface DevelopSettings {
 export interface EffectSettings {
   /** Soft glow bled from bright highlights, 0 .. 100. Reuses the clarity/texture blur pass. */
   bloomAmount: number;
+  /** Film halation: warm red/orange glow bleeding from bright highlights, 0 .. 100. */
+  halationAmount: number;
+  /** Halation tint hue, 0 .. 359 degrees (default ~15, warm orange-red). */
+  halationHue: number;
+  /** Screen-space lens flare intensity, 0 .. 100. */
+  flareIntensity: number;
+  /** Number of lens flare ghosts, 1 .. 8. */
+  flareGhosts: number;
+  /** Chromatic aberration on flare ghosts, 0 .. 100. */
+  flareChroma: number;
+  /** Anamorphic streak strength, 0 .. 100 (horizontal-only streaks). */
+  flareStreak: number;
 }
 
 /** A single stop in a user-authored gradient map, position 0..1 + sRGB color. */
@@ -278,10 +290,12 @@ export interface CropState {
 
 export type CopilotProvider = "openai" | "anthropic" | "ollama" | "gemini";
 
+/**
+ * Client-side copilot config — contains only the provider and model selection.
+ * API keys are NEVER stored client-side; they live in server env vars only.
+ */
 export interface CopilotConfig {
   provider: CopilotProvider;
-  apiKey: string;
-  baseUrl?: string;
   model?: string;
 }
 
@@ -291,8 +305,13 @@ export interface ChatMessage {
   content: string;
 }
 
+/**
+ * Request body sent from client to /api/copilot-chat.
+ * No API keys — the server reads those from its own environment.
+ */
 export interface CopilotChatRequest {
-  config: CopilotConfig;
+  provider: CopilotProvider;
+  model?: string;
   messages: ChatMessage[];
   currentSettings: DevelopSettings;
   metadata: CaptureMetadata;

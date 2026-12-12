@@ -72,6 +72,12 @@ export const DEFAULT_DEVELOP_SETTINGS: DevelopSettings = {
 /** All creative lab effects off. */
 export const DEFAULT_EFFECTS: EffectSettings = {
   bloomAmount: 0,
+  halationAmount: 0,
+  halationHue: 15,
+  flareIntensity: 0,
+  flareGhosts: 4,
+  flareChroma: 50,
+  flareStreak: 0,
 };
 
 /** Starting point for a freshly-created custom gradient (indigo -> amber). */

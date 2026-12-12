@@ -8,6 +8,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { lanIPv4, putShare, MAX_XML_BYTES, SHARE_TTL_MS } from "@/lib/shareStore";
 import { toXmpFileName } from "@/lib/xmp";
+import { checkRateLimit } from "@/lib/rateLimit";
 import type { ShareResult } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -18,7 +19,20 @@ function errorResponse(message: string, status: number) {
   return NextResponse.json(body, { status });
 }
 
+function getClientIP(req: NextRequest): string {
+  return (
+    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    req.headers.get("x-real-ip") ||
+    "unknown"
+  );
+}
+
 export async function POST(req: NextRequest) {
+  const clientIP = getClientIP(req);
+  const rateCheck = checkRateLimit(`share:${clientIP}`, 30);
+  if (!rateCheck.allowed) {
+    return errorResponse("Rate limit exceeded.", 429);
+  }
   let body: unknown;
   try {
     body = await req.json();

@@ -11,7 +11,14 @@
  * canvas can be exported to a PNG at any time via `capture()`.
  */
 
-import { BLUR_FRAGMENT, FRAGMENT_SHADER, VERTEX_SHADER } from "./shaders";
+import {
+  BLUR_FRAGMENT,
+  FLARE_COMPOSITE_FRAGMENT,
+  FLARE_GHOSTS_FRAGMENT,
+  FLARE_THRESHOLD_FRAGMENT,
+  FRAGMENT_SHADER,
+  VERTEX_SHADER,
+} from "./shaders";
 import { effectsToUniforms, settingsToUniforms } from "./uniforms";
 import { DEFAULT_EFFECTS } from "../defaults";
 import type { CropState, DevelopSettings, EffectSettings } from "../types";
@@ -78,6 +85,7 @@ const MAIN_UNIFORMS = [
   "u_hslRed", "u_hslOrange", "u_hslYellow", "u_hslGreen", "u_hslAqua",
   "u_hslBlue", "u_hslPurple", "u_hslMagenta", "u_hslMixerActive",
   "u_bloom", "u_vignette", "u_grain", "u_grainSize", "u_grainRoughness",
+  "u_halation", "u_halationTint",
 ] as const;
 
 const BROAD_SPREAD = 5.0; // large-radius blur: clarity / dehaze / bloom
@@ -122,7 +130,10 @@ function makeColorTexture(gl: WebGL2RenderingContext, w: number, h: number): Web
   return tex;
 }
 
-export function createEditorGL(canvas: HTMLCanvasElement): EditorGL {
+export function createEditorGL(
+  canvas: HTMLCanvasElement,
+  onContextRestored?: () => void
+): EditorGL {
   const gl = canvas.getContext("webgl2", {
     antialias: false,
     alpha: false,
@@ -130,14 +141,45 @@ export function createEditorGL(canvas: HTMLCanvasElement): EditorGL {
   });
   if (!gl) throw new Error("WebGL2 is not supported in this browser.");
 
+  // GPU resets (driver crash, OS-level memory pressure, too many tabs sharing
+  // the GPU) can invalidate the context at any time — without this, the canvas
+  // would just go permanently black with no error. preventDefault() asks the
+  // browser to attempt restoration instead of discarding it for good; the
+  // restored handler asks the caller to fully recreate the EditorGL instance
+  // (all GL objects below are invalid once the context is lost).
+  const handleContextLost = (e: Event) => {
+    e.preventDefault();
+    disposed = true;
+  };
+  const handleContextRestored = () => {
+    onContextRestored?.();
+  };
+  canvas.addEventListener("webglcontextlost", handleContextLost, false);
+  canvas.addEventListener("webglcontextrestored", handleContextRestored, false);
+
   const mainProgram = linkProgram(gl, VERTEX_SHADER, FRAGMENT_SHADER);
   const blurProgram = linkProgram(gl, VERTEX_SHADER, BLUR_FRAGMENT);
+  const flareThreshProgram = linkProgram(gl, VERTEX_SHADER, FLARE_THRESHOLD_FRAGMENT);
+  const flareGhostProgram = linkProgram(gl, VERTEX_SHADER, FLARE_GHOSTS_FRAGMENT);
+  const flareCompositeProgram = linkProgram(gl, VERTEX_SHADER, FLARE_COMPOSITE_FRAGMENT);
 
   const mainU = new Map<string, WebGLUniformLocation | null>();
   for (const n of MAIN_UNIFORMS) mainU.set(n, gl.getUniformLocation(mainProgram, n));
   const mu = (n: (typeof MAIN_UNIFORMS)[number]) => mainU.get(n) ?? null;
   const blurSrc = gl.getUniformLocation(blurProgram, "u_src");
   const blurDir = gl.getUniformLocation(blurProgram, "u_dir");
+
+  // Flare uniforms
+  const ftSrc = gl.getUniformLocation(flareThreshProgram, "u_src");
+  const ftThreshold = gl.getUniformLocation(flareThreshProgram, "u_threshold");
+  const fgSrc = gl.getUniformLocation(flareGhostProgram, "u_src");
+  const fgGhostCount = gl.getUniformLocation(flareGhostProgram, "u_ghostCount");
+  const fgGhostDispersal = gl.getUniformLocation(flareGhostProgram, "u_ghostDispersal");
+  const fgChromaShift = gl.getUniformLocation(flareGhostProgram, "u_chromaShift");
+  const fgStreakAmount = gl.getUniformLocation(flareGhostProgram, "u_streakAmount");
+  const fcScene = gl.getUniformLocation(flareCompositeProgram, "u_scene");
+  const fcFlare = gl.getUniformLocation(flareCompositeProgram, "u_flare");
+  const fcIntensity = gl.getUniformLocation(flareCompositeProgram, "u_intensity");
 
   const imageTexture = gl.createTexture();
   const curveTexture = gl.createTexture();
@@ -156,15 +198,22 @@ export function createEditorGL(canvas: HTMLCanvasElement): EditorGL {
   const vao = gl.createVertexArray();
   gl.bindVertexArray(vao);
 
-  // Blur targets, (re)allocated to match the source dimensions. texA is a
-  // shared horizontal-pass scratch; texB holds the broad blur result and texC
-  // the fine blur result (the main shader samples both simultaneously).
+  // Blur targets
   const fbA = gl.createFramebuffer();
   const fbB = gl.createFramebuffer();
   const fbC = gl.createFramebuffer();
   let texA: WebGLTexture | null = null;
   let texB: WebGLTexture | null = null;
   let texC: WebGLTexture | null = null;
+
+  // Flare pipeline FBOs (quarter resolution for performance)
+  const fbFlareThresh = gl.createFramebuffer();
+  const fbFlareGhost = gl.createFramebuffer();
+  const fbMainCapture = gl.createFramebuffer();
+  let texFlareThresh: WebGLTexture | null = null;
+  let texFlareGhost: WebGLTexture | null = null;
+  let texMainCapture: WebGLTexture | null = null;
+  let flareW = 0, flareH = 0;
 
   let disposed = false;
   let hasTexture = false;
@@ -184,6 +233,21 @@ export function createEditorGL(canvas: HTMLCanvasElement): EditorGL {
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texB, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbC);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texC, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+    // Flare at half resolution for performance
+    for (const t of [texFlareThresh, texFlareGhost, texMainCapture]) if (t) gl.deleteTexture(t);
+    flareW = Math.max(1, Math.round(srcWidth / 2));
+    flareH = Math.max(1, Math.round(srcHeight / 2));
+    texFlareThresh = makeColorTexture(gl, flareW, flareH);
+    texFlareGhost = makeColorTexture(gl, flareW, flareH);
+    texMainCapture = makeColorTexture(gl, srcWidth, srcHeight);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbFlareThresh);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texFlareThresh, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbFlareGhost);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texFlareGhost, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbMainCapture);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texMainCapture, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   };
 
@@ -229,9 +293,10 @@ export function createEditorGL(canvas: HTMLCanvasElement): EditorGL {
       const u = settingsToUniforms(frame.settings);
       const fx = effectsToUniforms(frame.effects ?? DEFAULT_EFFECTS);
       const crop = frame.crop ?? FULL_FRAME;
-      // Broad blur feeds clarity/dehaze/bloom; fine blur feeds texture + NR.
-      const needBroad = u.needsBroadBlur || fx.bloom > 0;
+      // Broad blur feeds clarity/dehaze/bloom/halation; fine blur feeds texture + NR.
+      const needBroad = u.needsBroadBlur || fx.bloom > 0 || fx.halation > 0;
       const needFine = u.needsFineBlur;
+      const needFlare = fx.flareIntensity > 0;
 
       if (needBroad) runBlurPass(BROAD_SPREAD, fbB);
       if (needFine) runBlurPass(FINE_SPREAD, fbC);
@@ -324,8 +389,58 @@ export function createEditorGL(canvas: HTMLCanvasElement): EditorGL {
       gl.uniform1f(mu("u_grain"), u.grain);
       gl.uniform1f(mu("u_grainSize"), u.grainSize);
       gl.uniform1f(mu("u_grainRoughness"), u.grainRoughness);
+      gl.uniform1f(mu("u_halation"), fx.halation);
+      gl.uniform3fv(mu("u_halationTint"), fx.halationTint);
+
+      // When flare is active, render main pass to an FBO instead of screen
+      if (needFlare) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbMainCapture);
+        gl.viewport(0, 0, outW, outH);
+      }
 
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+      // --- Lens flare pipeline ---
+      if (needFlare) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+        // Pass 1: Threshold bright pixels (at half res)
+        gl.useProgram(flareThreshProgram);
+        gl.bindVertexArray(vao);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbFlareThresh);
+        gl.viewport(0, 0, flareW, flareH);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, texMainCapture);
+        gl.uniform1i(ftSrc, 0);
+        gl.uniform1f(ftThreshold, 0.7);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+        // Pass 2: Ghost generation + chromatic aberration + streaks
+        gl.useProgram(flareGhostProgram);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbFlareGhost);
+        gl.viewport(0, 0, flareW, flareH);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, texFlareThresh);
+        gl.uniform1i(fgSrc, 0);
+        gl.uniform1i(fgGhostCount, fx.flareGhosts);
+        gl.uniform1f(fgGhostDispersal, 0.35);
+        gl.uniform1f(fgChromaShift, fx.flareChroma);
+        gl.uniform1f(fgStreakAmount, fx.flareStreak);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+        // Pass 3: Composite flare onto the scene
+        gl.useProgram(flareCompositeProgram);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, outW, outH);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, texMainCapture);
+        gl.uniform1i(fcScene, 0);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, texFlareGhost);
+        gl.uniform1i(fcFlare, 1);
+        gl.uniform1f(fcIntensity, fx.flareIntensity * 1.5);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      }
     },
 
     capture(type = "image/png", quality?: number) {
@@ -339,6 +454,8 @@ export function createEditorGL(canvas: HTMLCanvasElement): EditorGL {
     },
 
     dispose() {
+      canvas.removeEventListener("webglcontextlost", handleContextLost, false);
+      canvas.removeEventListener("webglcontextrestored", handleContextRestored, false);
       if (disposed) return;
       disposed = true;
       gl.deleteTexture(imageTexture);
@@ -347,12 +464,21 @@ export function createEditorGL(canvas: HTMLCanvasElement): EditorGL {
       if (texA) gl.deleteTexture(texA);
       if (texB) gl.deleteTexture(texB);
       if (texC) gl.deleteTexture(texC);
+      if (texFlareThresh) gl.deleteTexture(texFlareThresh);
+      if (texFlareGhost) gl.deleteTexture(texFlareGhost);
+      if (texMainCapture) gl.deleteTexture(texMainCapture);
       gl.deleteFramebuffer(fbA);
       gl.deleteFramebuffer(fbB);
       gl.deleteFramebuffer(fbC);
+      gl.deleteFramebuffer(fbFlareThresh);
+      gl.deleteFramebuffer(fbFlareGhost);
+      gl.deleteFramebuffer(fbMainCapture);
       gl.deleteVertexArray(vao);
       gl.deleteProgram(mainProgram);
       gl.deleteProgram(blurProgram);
+      gl.deleteProgram(flareThreshProgram);
+      gl.deleteProgram(flareGhostProgram);
+      gl.deleteProgram(flareCompositeProgram);
     },
   };
 }

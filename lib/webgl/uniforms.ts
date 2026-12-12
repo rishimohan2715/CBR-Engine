@@ -54,6 +54,12 @@ export interface UniformPack {
 
 export interface EffectUniformPack {
   bloom: number;
+  halation: number;
+  halationTint: [number, number, number];
+  flareIntensity: number;
+  flareGhosts: number;
+  flareChroma: number;
+  flareStreak: number;
 }
 
 export function clamp(value: number, min: number, max: number): number {
@@ -187,10 +193,32 @@ export function settingsToUniforms(settings: DevelopSettings): UniformPack {
   };
 }
 
+function hueToRgb(hueDeg: number): [number, number, number] {
+  const h = ((hueDeg % 360) + 360) % 360;
+  const s = 1, l = 0.5;
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = l - c / 2;
+  let r = 0, g = 0, b = 0;
+  if (h < 60) { r = c; g = x; }
+  else if (h < 120) { r = x; g = c; }
+  else if (h < 180) { g = c; b = x; }
+  else if (h < 240) { g = x; b = c; }
+  else if (h < 300) { r = x; b = c; }
+  else { r = c; b = x; }
+  return [r + m, g + m, b + m];
+}
+
 /** Maps the creative lab effects to shader-ready 0..1 values. */
 export function effectsToUniforms(effects: EffectSettings): EffectUniformPack {
   return {
     bloom: toUnit(effects.bloomAmount, 0, 100),
+    halation: toUnit(effects.halationAmount, 0, 100),
+    halationTint: hueToRgb(effects.halationHue),
+    flareIntensity: toUnit(effects.flareIntensity, 0, 100),
+    flareGhosts: Math.round(clamp(effects.flareGhosts, 1, 8)),
+    flareChroma: toUnit(effects.flareChroma, 0, 100),
+    flareStreak: toUnit(effects.flareStreak, 0, 100),
   };
 }
 

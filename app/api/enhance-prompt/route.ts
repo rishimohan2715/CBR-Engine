@@ -1,16 +1,8 @@
-/**
- * Prompt enhancement route — expands a short/terse user instruction into a
- * vivid, specific photographic editing brief the copilot can act on decisively.
- *
- * POST /api/enhance-prompt
- * Body: EnhanceRequest { instruction, metadata? }
- * Returns: EnhanceResult
- *
- * Same local Ollama backend as the copilot route, but this call returns plain
- * text (no JSON schema) — it's a creative rewrite, not a settings prediction.
- */
-
 import { NextRequest, NextResponse } from "next/server";
+import { generateText } from "ai";
+import { getModel } from "@/lib/ai";
+import { getRateLimitRPM } from "@/lib/serverConfig";
+import { checkRateLimit } from "@/lib/rateLimit";
 import type { CaptureMetadata, EnhanceRequest, EnhanceResult } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -20,9 +12,9 @@ const SYSTEM_PROMPT = `You are a photo-editing prompt writer. The user gives you
 
 Rules:
 - Keep it to 1-3 sentences, no preamble, no lists, no quotes — just the rewritten instruction.
-- Name concrete directions: exposure/contrast feel, where the shadows and highlights should sit, temperature/tint mood, and a specific color-grade (e.g. "teal shadows, warm amber highlights").
-- Stay faithful to the user's intent — enrich it, don't replace it. If they said "moody", commit to moody; don't turn it into "bright and airy".
-- Write it as a direct instruction ("Deepen the shadows...", "Push a cool cyan into the...") the editor can execute.
+- Name concrete directions: exposure/contrast feel, where the shadows and highlights should sit, temperature/tint mood, and a specific color-grade.
+- Stay faithful to the user's intent — enrich it, don't replace it.
+- Write it as a direct instruction the editor can execute.
 Return only the rewritten instruction text.`;
 
 function buildUserMessage(instruction: string, metadata?: CaptureMetadata): string {
@@ -33,13 +25,10 @@ function buildUserMessage(instruction: string, metadata?: CaptureMetadata): stri
 }
 
 function parsePayload(body: unknown): EnhanceRequest {
-  if (typeof body !== "object" || body === null) {
-    throw new Error("Request body must be a JSON object.");
-  }
+  if (typeof body !== "object" || body === null) throw new Error("Request body must be a JSON object.");
   const b = body as Record<string, unknown>;
-  if (typeof b.instruction !== "string" || !b.instruction.trim()) {
-    throw new Error("Missing 'instruction' text to enhance.");
-  }
+  if (typeof b.instruction !== "string" || !b.instruction.trim()) throw new Error("Missing 'instruction' text to enhance.");
+  if (b.instruction.length > 5_000) throw new Error("Instruction too long.");
   return b as unknown as EnhanceRequest;
 }
 
@@ -48,62 +37,40 @@ function errorResponse(message: string, status: number) {
   return NextResponse.json(body, { status });
 }
 
-interface OllamaChatResponse {
-  message?: { role: string; content: string };
-  error?: string;
+function getClientIP(req: NextRequest): string {
+  return req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    req.headers.get("x-real-ip") || "unknown";
 }
 
 export async function POST(req: NextRequest) {
-  const baseUrl = (process.env.OLLAMA_BASE_URL ?? "http://localhost:11434").replace(/\/+$/, "");
-  const model = process.env.OLLAMA_MODEL ?? "llama3.1";
+  const clientIP = getClientIP(req);
+  const rateCheck = checkRateLimit(`enhance:${clientIP}`, getRateLimitRPM());
+  if (!rateCheck.allowed) {
+    const res = errorResponse("Rate limit exceeded. Try again shortly.", 429);
+    res.headers.set("Retry-After", String(Math.ceil((rateCheck.retryAfterMs ?? 60000) / 1000)));
+    return res;
+  }
+
+  let model;
+  try { model = getModel("ollama"); }
+  catch (e: any) { return errorResponse(e.message, 500); }
 
   let payload: EnhanceRequest;
-  try {
-    payload = parsePayload(await req.json());
-  } catch (err) {
-    return errorResponse(err instanceof Error ? err.message : "Invalid request body.", 400);
-  }
+  try { payload = parsePayload(await req.json()); }
+  catch (err) { return errorResponse(err instanceof Error ? err.message : "Invalid request body.", 400); }
 
-  let res: Response;
   try {
-    res = await fetch(`${baseUrl}/api/chat`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model,
-        stream: false,
-        options: { temperature: 0.8 },
-        messages: [
-          { role: "system", content: SYSTEM_PROMPT },
-          { role: "user", content: buildUserMessage(payload.instruction, payload.metadata) },
-        ],
-      }),
+    const result = await generateText({
+      model,
+      system: SYSTEM_PROMPT,
+      prompt: buildUserMessage(payload.instruction, payload.metadata),
+      temperature: 0.8,
     });
-  } catch {
-    return errorResponse(
-      `Could not reach Ollama at ${baseUrl}. Make sure it's running (\`ollama serve\`) and that model "${model}" is pulled.`,
-      502
-    );
-  }
 
-  let json: OllamaChatResponse;
-  try {
-    json = await res.json();
-  } catch {
-    return errorResponse("Ollama returned a non-JSON response.", 502);
+    const prompt = result.text.replace(/^["']|["']$/g, "").trim();
+    if (!prompt) return errorResponse("Model returned an empty response.", 502);
+    return NextResponse.json({ ok: true, prompt } satisfies EnhanceResult);
+  } catch (e: any) {
+    return errorResponse(e.message || "Could not reach Ollama.", 502);
   }
-
-  if (!res.ok) {
-    return errorResponse(json.error ?? `Ollama request failed with status ${res.status}.`, 502);
-  }
-
-  const content = json.message?.content?.trim();
-  if (!content) {
-    return errorResponse("Model returned an empty response.", 502);
-  }
-
-  // Strip any accidental surrounding quotes the model may add.
-  const prompt = content.replace(/^["']|["']$/g, "").trim();
-  const body: EnhanceResult = { ok: true, prompt };
-  return NextResponse.json(body);
 }

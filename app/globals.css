@@ -15,6 +15,36 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
+/* Fade-in animation for sections */
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in-up {
+  animation: fadeInUp 0.5s ease-out both;
+}
+
+/* Glow pulse for the CTA button */
+@keyframes glowPulse {
+  0%, 100% { box-shadow: 0 0 40px -8px rgba(245, 158, 11, 0.5); }
+  50% { box-shadow: 0 0 60px -4px rgba(245, 158, 11, 0.7); }
+}
+
+.glow-pulse {
+  animation: glowPulse 2s ease-in-out infinite;
+}
+
 /* Interactive tone slider thumb — a neon dot matching the app's accent color. */
 .tone-slider-input {
   height: 12px;

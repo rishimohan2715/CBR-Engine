@@ -52,6 +52,86 @@ void main() {
 }
 `;
 
+/** Lens flare: threshold bright pixels and generate ghost + streak artifacts. */
+export const FLARE_THRESHOLD_FRAGMENT = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+out vec4 outColor;
+uniform sampler2D u_src;
+uniform float u_threshold;
+void main() {
+  vec3 c = texture(u_src, v_uv).rgb;
+  float l = dot(c, vec3(0.299, 0.587, 0.114));
+  float mask = smoothstep(u_threshold, u_threshold + 0.15, l);
+  outColor = vec4(c * mask, 1.0);
+}
+`;
+
+/** Lens flare ghost generation with chromatic aberration and optional anamorphic streaks. */
+export const FLARE_GHOSTS_FRAGMENT = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+out vec4 outColor;
+uniform sampler2D u_src;
+uniform int u_ghostCount;
+uniform float u_ghostDispersal;
+uniform float u_chromaShift;
+uniform float u_streakAmount;
+
+vec3 sampleChroma(sampler2D tex, vec2 uv, float shift) {
+  float r = texture(tex, uv + vec2(shift, 0.0)).r;
+  float g = texture(tex, uv).g;
+  float b = texture(tex, uv - vec2(shift, 0.0)).b;
+  return vec3(r, g, b);
+}
+
+void main() {
+  vec2 center = vec2(0.5);
+  vec2 ghostVec = (center - v_uv) * u_ghostDispersal;
+  vec3 result = vec3(0.0);
+
+  for (int i = 0; i < 8; i++) {
+    if (i >= u_ghostCount) break;
+    vec2 offset = fract(v_uv + ghostVec * float(i));
+    float d = distance(offset, center);
+    float weight = 1.0 - smoothstep(0.0, 0.75, d);
+    weight *= pow(1.0 - float(i) / float(u_ghostCount), 0.5);
+    result += sampleChroma(u_src, offset, u_chromaShift * 0.008 * float(i + 1)) * weight;
+  }
+
+  // Anamorphic horizontal streak
+  if (u_streakAmount > 0.0) {
+    vec3 streak = vec3(0.0);
+    float total = 0.0;
+    for (int i = -6; i <= 6; i++) {
+      float w = exp(-0.15 * float(i * i));
+      vec2 suv = v_uv + vec2(float(i) * 0.025, 0.0);
+      streak += texture(u_src, suv).rgb * w;
+      total += w;
+    }
+    streak /= total;
+    result += streak * u_streakAmount * 0.6;
+  }
+
+  outColor = vec4(result, 1.0);
+}
+`;
+
+/** Composites the flare texture on top of the scene with additive blending. */
+export const FLARE_COMPOSITE_FRAGMENT = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+out vec4 outColor;
+uniform sampler2D u_scene;
+uniform sampler2D u_flare;
+uniform float u_intensity;
+void main() {
+  vec3 scene = texture(u_scene, v_uv).rgb;
+  vec3 flare = texture(u_flare, v_uv).rgb;
+  outColor = vec4(scene + flare * u_intensity, 1.0);
+}
+`;
+
 export const FRAGMENT_SHADER = `#version 300 es
 precision highp float;
 
@@ -97,6 +177,10 @@ uniform float u_bloom;
 
 // Effects (Lightroom-native): vignette + grain (amount/size/roughness)
 uniform float u_vignette, u_grain, u_grainSize, u_grainRoughness;
+
+// Film halation: warm glow bleeding from bright highlights through the film base
+uniform float u_halation;
+uniform vec3 u_halationTint;
 
 float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 float toneWeight(float l, float center, float width) {
@@ -365,12 +449,20 @@ void main() {
   color = clamp(color, 0.0, 1.0);
 
   // --- Halo (Pro-Mist diffusion effect) ---
-  // We use the broad blur to bleed out only the extreme highlights,
-  // compositing it back softly for a heavenly glow.
   if (u_bloom > 0.0) {
     float haloMask = smoothstep(0.65, 1.0, luma(blurBroad));
-    // Soft, diffused addition
     color += blurBroad * haloMask * u_bloom * 1.5;
+  }
+
+  // --- Film halation ---
+  // Light bouncing off the film base creates a warm red/orange glow around
+  // bright highlights — the signature look of real celluloid.
+  if (u_halation > 0.0) {
+    float hlMask = smoothstep(0.55, 0.95, luma(blurBroad));
+    vec3 halGlow = u_halationTint * hlMask * luma(blurBroad);
+    // Screen blend: color + glow - color*glow
+    vec3 screened = color + halGlow - color * halGlow;
+    color = mix(color, screened, u_halation * 1.2);
   }
 
   // --- Gradient map (luminance -> color ramp, Photoshop-style) ---
