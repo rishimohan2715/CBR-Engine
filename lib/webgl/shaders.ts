@@ -31,6 +31,7 @@ in vec2 v_uv;
 out vec4 outColor;
 uniform sampler2D u_src;
 uniform vec2 u_dir;
+uniform bool u_flipY;
 
 const float W0 = 0.20236;
 const float W1 = 0.179044;
@@ -39,15 +40,16 @@ const float W3 = 0.067234;
 const float W4 = 0.028532;
 
 void main() {
-  vec3 c = texture(u_src, v_uv).rgb * W0;
-  c += texture(u_src, v_uv + u_dir * 1.0).rgb * W1;
-  c += texture(u_src, v_uv - u_dir * 1.0).rgb * W1;
-  c += texture(u_src, v_uv + u_dir * 2.0).rgb * W2;
-  c += texture(u_src, v_uv - u_dir * 2.0).rgb * W2;
-  c += texture(u_src, v_uv + u_dir * 3.0).rgb * W3;
-  c += texture(u_src, v_uv - u_dir * 3.0).rgb * W3;
-  c += texture(u_src, v_uv + u_dir * 4.0).rgb * W4;
-  c += texture(u_src, v_uv - u_dir * 4.0).rgb * W4;
+  vec2 uv = u_flipY ? vec2(v_uv.x, 1.0 - v_uv.y) : v_uv;
+  vec3 c = texture(u_src, uv).rgb * W0;
+  c += texture(u_src, uv + u_dir * 1.0).rgb * W1;
+  c += texture(u_src, uv - u_dir * 1.0).rgb * W1;
+  c += texture(u_src, uv + u_dir * 2.0).rgb * W2;
+  c += texture(u_src, uv - u_dir * 2.0).rgb * W2;
+  c += texture(u_src, uv + u_dir * 3.0).rgb * W3;
+  c += texture(u_src, uv - u_dir * 3.0).rgb * W3;
+  c += texture(u_src, uv + u_dir * 4.0).rgb * W4;
+  c += texture(u_src, uv - u_dir * 4.0).rgb * W4;
   outColor = vec4(c, 1.0);
 }
 `;
@@ -60,7 +62,7 @@ out vec4 outColor;
 uniform sampler2D u_src;
 uniform float u_threshold;
 void main() {
-  vec3 c = texture(u_src, v_uv).rgb;
+  vec3 c = texture(u_src, vec2(v_uv.x, 1.0 - v_uv.y)).rgb;
   float l = dot(c, vec3(0.299, 0.587, 0.114));
   float mask = smoothstep(u_threshold, u_threshold + 0.15, l);
   outColor = vec4(c * mask, 1.0);
@@ -79,6 +81,7 @@ uniform float u_chromaShift;
 uniform float u_streakAmount;
 
 vec3 sampleChroma(sampler2D tex, vec2 uv, float shift) {
+  uv = vec2(clamp(uv.x, 0.0, 1.0), 1.0 - clamp(uv.y, 0.0, 1.0));
   float r = texture(tex, uv + vec2(shift, 0.0)).r;
   float g = texture(tex, uv).g;
   float b = texture(tex, uv - vec2(shift, 0.0)).b;
@@ -92,7 +95,7 @@ void main() {
 
   for (int i = 0; i < 8; i++) {
     if (i >= u_ghostCount) break;
-    vec2 offset = fract(v_uv + ghostVec * float(i));
+    vec2 offset = clamp(v_uv + ghostVec * float(i), 0.0, 1.0);
     float d = distance(offset, center);
     float weight = 1.0 - smoothstep(0.0, 0.75, d);
     weight *= pow(1.0 - float(i) / float(u_ghostCount), 0.5);
@@ -105,7 +108,7 @@ void main() {
     float total = 0.0;
     for (int i = -6; i <= 6; i++) {
       float w = exp(-0.15 * float(i * i));
-      vec2 suv = v_uv + vec2(float(i) * 0.025, 0.0);
+      vec2 suv = vec2(clamp(v_uv.x + float(i) * 0.025, 0.0, 1.0), 1.0 - v_uv.y);
       streak += texture(u_src, suv).rgb * w;
       total += w;
     }
@@ -126,8 +129,9 @@ uniform sampler2D u_scene;
 uniform sampler2D u_flare;
 uniform float u_intensity;
 void main() {
-  vec3 scene = texture(u_scene, v_uv).rgb;
-  vec3 flare = texture(u_flare, v_uv).rgb;
+  vec2 fboUv = vec2(v_uv.x, 1.0 - v_uv.y);
+  vec3 scene = texture(u_scene, fboUv).rgb;
+  vec3 flare = texture(u_flare, fboUv).rgb;
   outColor = vec4(scene + flare * u_intensity, 1.0);
 }
 `;

@@ -175,6 +175,7 @@ export function createEditorGL(
   const mu = (n: (typeof MAIN_UNIFORMS)[number]) => mainU.get(n) ?? null;
   const blurSrc = gl.getUniformLocation(blurProgram, "u_src");
   const blurDir = gl.getUniformLocation(blurProgram, "u_dir");
+  const blurFlipY = gl.getUniformLocation(blurProgram, "u_flipY");
 
   // Flare uniforms
   const ftSrc = gl.getUniformLocation(flareThreshProgram, "u_src");
@@ -221,7 +222,7 @@ export function createEditorGL(
   let texFlareThresh: WebGLTexture | null = null;
   let texFlareGhost: WebGLTexture | null = null;
   let texMainCapture: WebGLTexture | null = null;
-  let flareW = 0, flareH = 0;
+  let flareW = 0, flareH = 0, flareOutW = 0, flareOutH = 0;
 
   let disposed = false;
   let hasTexture = false;
@@ -233,6 +234,24 @@ export function createEditorGL(
   gl.activeTexture(gl.TEXTURE5);
   gl.bindTexture(gl.TEXTURE_2D, maskTexture);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 1, 1, 0, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array([0]));
+
+  const allocFlareTargets = (width: number, height: number) => {
+    for (const t of [texFlareThresh, texFlareGhost, texMainCapture]) if (t) gl.deleteTexture(t);
+    flareOutW = width;
+    flareOutH = height;
+    flareW = Math.max(1, Math.round(width / 2));
+    flareH = Math.max(1, Math.round(height / 2));
+    texFlareThresh = makeColorTexture(gl, flareW, flareH);
+    texFlareGhost = makeColorTexture(gl, flareW, flareH);
+    texMainCapture = makeColorTexture(gl, width, height);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbFlareThresh);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texFlareThresh, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbFlareGhost);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texFlareGhost, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbMainCapture);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texMainCapture, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  };
 
   const allocBlurTargets = () => {
     for (const t of [texA, texB, texC]) if (t) gl.deleteTexture(t);
@@ -247,20 +266,7 @@ export function createEditorGL(
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texC, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
-    // Flare at half resolution for performance
-    for (const t of [texFlareThresh, texFlareGhost, texMainCapture]) if (t) gl.deleteTexture(t);
-    flareW = Math.max(1, Math.round(srcWidth / 2));
-    flareH = Math.max(1, Math.round(srcHeight / 2));
-    texFlareThresh = makeColorTexture(gl, flareW, flareH);
-    texFlareGhost = makeColorTexture(gl, flareW, flareH);
-    texMainCapture = makeColorTexture(gl, srcWidth, srcHeight);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbFlareThresh);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texFlareThresh, 0);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbFlareGhost);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texFlareGhost, 0);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbMainCapture);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texMainCapture, 0);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    allocFlareTargets(srcWidth, srcHeight);
   };
 
   /**
@@ -278,12 +284,14 @@ export function createEditorGL(
     gl.bindTexture(gl.TEXTURE_2D, imageTexture);
     gl.uniform1i(blurSrc, 0);
     gl.uniform2f(blurDir, spread / srcWidth, 0);
+    gl.uniform1i(blurFlipY, 0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, destFb);
     gl.bindTexture(gl.TEXTURE_2D, texA);
     gl.uniform1i(blurSrc, 0);
     gl.uniform2f(blurDir, 0, spread / srcHeight);
+    gl.uniform1i(blurFlipY, 1);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -315,6 +323,7 @@ export function createEditorGL(
 
       const outW = Math.max(1, Math.round(srcWidth * crop.w));
       const outH = Math.max(1, Math.round(srcHeight * crop.h));
+      if (needFlare && (outW !== flareOutW || outH !== flareOutH)) allocFlareTargets(outW, outH);
       if (canvas.width !== outW || canvas.height !== outH) {
         canvas.width = outW;
         canvas.height = outH;
