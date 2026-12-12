@@ -274,6 +274,62 @@ export default function ControlPanel({ onCopilotChat }: Props) {
                 Screen-space lens flare with ghost images and anamorphic streaks. Baked into the saved image, not the .xmp.
               </p>
             </div>
+            <div className="mt-5 border-t border-edge pt-4 space-y-4">
+              <p className="mb-3 text-[11px] uppercase tracking-wide text-gray-500">Lens &amp; Film Artifacts</p>
+              <ToneSlider
+                label="Chromatic Aberration"
+                value={effects.caAmount}
+                min={0}
+                max={100}
+                disabled={!hasImage}
+                onChange={(v) => liveEffects({ ...effects, caAmount: v })}
+                onCommit={(v) => commitEffects({ ...effects, caAmount: v })}
+              />
+              <ToneSlider
+                label="Bleach Bypass"
+                value={effects.bleachAmount}
+                min={0}
+                max={100}
+                disabled={!hasImage}
+                onChange={(v) => liveEffects({ ...effects, bleachAmount: v })}
+                onCommit={(v) => commitEffects({ ...effects, bleachAmount: v })}
+              />
+              <ToneSlider
+                label="Light Leak"
+                value={effects.leakAmount}
+                min={0}
+                max={100}
+                disabled={!hasImage}
+                onChange={(v) => liveEffects({ ...effects, leakAmount: v })}
+                onCommit={(v) => commitEffects({ ...effects, leakAmount: v })}
+              />
+              {effects.leakAmount > 0 && (
+                <>
+                  <ToneSlider
+                    label="Leak Angle"
+                    value={effects.leakAngle}
+                    min={-180}
+                    max={180}
+                    disabled={!hasImage}
+                    onChange={(v) => liveEffects({ ...effects, leakAngle: v })}
+                    onCommit={(v) => commitEffects({ ...effects, leakAngle: v })}
+                  />
+                  <ToneSlider
+                    label="Leak Hue"
+                    value={effects.leakHue}
+                    min={0}
+                    max={359}
+                    disabled={!hasImage}
+                    onChange={(v) => liveEffects({ ...effects, leakHue: v })}
+                    onCommit={(v) => commitEffects({ ...effects, leakHue: v })}
+                  />
+                </>
+              )}
+              <p className="text-[11px] leading-relaxed text-gray-600">
+                Colour fringing from the lens, retained silver from skipping the bleach, and
+                fogging from a worn door seal. Baked into the saved image, not the .xmp.
+              </p>
+            </div>
           </div>
         )}
 

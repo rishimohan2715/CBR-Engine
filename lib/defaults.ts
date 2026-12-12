@@ -82,6 +82,11 @@ export const DEFAULT_EFFECTS: EffectSettings = {
   flareGhosts: 4,
   flareChroma: 50,
   flareStreak: 0,
+  caAmount: 0,
+  leakAmount: 0,
+  leakAngle: 0,
+  leakHue: 25,
+  bleachAmount: 0,
 };
 
 /** Starting point for a freshly-created custom gradient (indigo -> amber). */

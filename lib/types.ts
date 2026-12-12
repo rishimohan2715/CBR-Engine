@@ -239,6 +239,16 @@ export interface EffectSettings {
   flareChroma: number;
   /** Anamorphic streak strength, 0 .. 100 (horizontal-only streaks). */
   flareStreak: number;
+  /** Lateral chromatic aberration: radial colour fringing, 0 .. 100. */
+  caAmount: number;
+  /** Light leak intensity: fog bleeding in from one frame edge, 0 .. 100. */
+  leakAmount: number;
+  /** Edge the light leak enters from, -180 .. 180 degrees. */
+  leakAngle: number;
+  /** Light leak hue, 0 .. 359 degrees (default ~25, warm amber). */
+  leakHue: number;
+  /** Bleach bypass: retained silver over the dye image, 0 .. 100. */
+  bleachAmount: number;
 }
 
 /** A single stop in a user-authored gradient map, position 0..1 + sRGB color. */

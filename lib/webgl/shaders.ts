@@ -262,6 +262,11 @@ uniform float u_halation;
 uniform vec3 u_halationTint;
 uniform sampler2D u_halo;
 uniform bool u_haloFlipY;
+uniform float u_ca;
+uniform float u_leak;
+uniform float u_leakAngle;
+uniform vec3 u_leakTint;
+uniform float u_bleach;
 uniform sampler2D u_mask;
 uniform bool u_maskActive;
 uniform float u_maskExposure, u_maskTemp, u_maskSat, u_maskContrast, u_maskStrength;
@@ -339,7 +344,23 @@ void main() {
   uv = (uv - 0.5) * vec2(u_perspectiveScale * u_perspectiveAspect, u_perspectiveScale) + 0.5 + u_perspectiveOffset;
 
   // --- Sample source + blur ---
-  vec3 color = texture(u_image, uv).rgb;
+  // Lateral chromatic aberration: a lens focuses each wavelength at a slightly
+  // different magnification, so the colour planes land at different radii from
+  // the optical axis. The shift grows with field height, which a plain radial
+  // scale about the source centre reproduces exactly — and because the scale
+  // is applied to the offset vector, the image aspect cancels out.
+  vec3 color;
+  if (u_ca > 0.0) {
+    vec2 d = uv - 0.5;
+    float amt = u_ca * 0.012;
+    color = vec3(
+      texture(u_image, uv + d * amt).r,
+      texture(u_image, uv).g,
+      texture(u_image, uv - d * amt).b
+    );
+  } else {
+    color = texture(u_image, uv).rgb;
+  }
   // --- White balance, exposure (applied to source AND both blurs so the ---
   // high/low-frequency split below is clean rather than gain-mismatched) ---
   float ev = exp2(u_exposure);
@@ -603,12 +624,47 @@ void main() {
     color = mix(color, clamp(mapped, 0.0, 1.0), u_gradientMix);
   }
 
+  // --- Bleach bypass (silver retention) ---
+  // Skipping the bleach step leaves the developed silver in place on top of
+  // the colour dyes, so the frame carries a high-contrast monochrome layer
+  // over a weakened colour one: harder contrast, denser blacks, less chroma.
+  if (u_bleach > 0.0) {
+    float y = luma(color);
+    vec3 silver = vec3(clamp((y - 0.5) * 1.9 + 0.5, 0.0, 1.0));
+    vec3 blended = mix(
+      2.0 * color * silver,
+      1.0 - 2.0 * (1.0 - color) * (1.0 - silver),
+      step(0.5, silver)
+    );
+    blended = mix(vec3(luma(blended)), blended, 0.65);
+    color = mix(color, clamp(blended, 0.0, 1.0), u_bleach);
+  }
+
   // --- Vignette (output/crop space) ---
   if (u_vignette != 0.0) {
     float d = distance(v_uv, vec2(0.5));
     float v = smoothstep(0.75, 0.35, d); // 1 center -> 0 corner
     if (u_vignette < 0.0) color *= (1.0 + u_vignette * (1.0 - v));
     else color = mix(color, min(color + 0.5, vec3(1.0)), u_vignette * (1.0 - v));
+  }
+
+  // --- Light leak ---
+  // Light getting past a worn door seal fogs the emulsion from one edge of the
+  // gate inward. It is added light, so it screens over the frame and can only
+  // lift — and it is keyed to the output edge rather than the source, so the
+  // leak still hugs the frame after a crop. Grain is applied after this, since
+  // the fog exposes the same emulsion the grain lives in.
+  if (u_leak > 0.0) {
+    vec2 ldir = vec2(cos(u_leakAngle), sin(u_leakAngle));
+    float t = dot(v_uv - 0.5, ldir) + 0.5;
+    float edge = 1.0 - clamp(t, 0.0, 1.0);
+    float fall = pow(edge, 2.6);
+    // A real leak is uneven; a little low-frequency noise keeps it from
+    // reading as a clean linear ramp.
+    float n = 0.5 * (vnoise(v_uv * 2.7) + vnoise(v_uv * 5.3 + vec2(13.0, 7.0)));
+    fall *= mix(0.72, 1.28, n);
+    vec3 fog = clamp(u_leakTint * fall * u_leak * 1.15, 0.0, 1.0);
+    color = 1.0 - (1.0 - color) * (1.0 - fog);
   }
 
   // --- Film grain: Authentic procedural grain that mimics actual film cameras ---

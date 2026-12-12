@@ -62,6 +62,11 @@ export interface EffectUniformPack {
   flareGhosts: number;
   flareChroma: number;
   flareStreak: number;
+  ca: number;
+  leak: number;
+  leakAngle: number;
+  leakTint: [number, number, number];
+  bleach: number;
 }
 
 export function clamp(value: number, min: number, max: number): number {
@@ -231,6 +236,11 @@ export function effectsToUniforms(effects: EffectSettings): EffectUniformPack {
     flareGhosts: Math.round(clamp(effects.flareGhosts, 1, 8)),
     flareChroma: toUnit(effects.flareChroma, 0, 100),
     flareStreak: toUnit(effects.flareStreak, 0, 100),
+    ca: toUnit(effects.caAmount, 0, 100),
+    leak: toUnit(effects.leakAmount, 0, 100),
+    leakAngle: (clamp(effects.leakAngle, -180, 180) * Math.PI) / 180,
+    leakTint: hueToRgb(effects.leakHue),
+    bleach: toUnit(effects.bleachAmount, 0, 100),
   };
 }
 
