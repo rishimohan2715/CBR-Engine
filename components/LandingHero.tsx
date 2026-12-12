@@ -8,44 +8,51 @@ const FEATURES = [
   { number: "03", title: "Take it with you", text: "Export a finished image or a Lightroom XMP preset when the grade is right." },
 ];
 
-function PreviewArtwork() {
+function StudioGraphics() {
+  const curve = "M12 118 C48 116 58 100 82 96 S118 94 136 78 S165 57 184 53 S214 50 238 14";
   return (
-    <div className="overflow-hidden rounded-xl border border-white/10 bg-[#111418] shadow-[0_28px_80px_-30px_rgba(0,0,0,.85)]">
-      <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-3">
-        <div className="flex items-center gap-2">
-          <span className="h-2 w-2 rounded-full bg-amber-400" />
-          <span className="text-[10px] font-medium uppercase tracking-[.18em] text-white/55">Preview · 01</span>
-        </div>
-        <span className="font-mono text-[10px] text-white/35">RAW / 24 MP</span>
-      </div>
-      <div className="relative aspect-[1.32] overflow-hidden bg-[#20252a]">
-        <svg className="absolute inset-0 h-full w-full" viewBox="0 0 800 600" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Illustrated mountain landscape in warm evening light">
-          <defs>
-            <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#8a6248"/><stop offset=".55" stopColor="#d99a5c"/><stop offset="1" stopColor="#f2c783"/></linearGradient>
-            <linearGradient id="water" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#697c77"/><stop offset="1" stopColor="#293c3d"/></linearGradient>
-            <linearGradient id="ridge" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#424b43"/><stop offset="1" stopColor="#1e2a29"/></linearGradient>
-          </defs>
-          <rect width="800" height="600" fill="url(#sky)"/>
-          <circle cx="570" cy="200" r="68" fill="#ffd497" opacity=".82"/>
-          <path d="M0 360 118 246l77 76 112-143 135 172 95-121 91 116 78-91 94 119v226H0Z" fill="#6c6651" opacity=".8"/>
-          <path d="m0 407 126-99 102 78 132-147 119 147 99-89 111 103 111-80v281H0Z" fill="url(#ridge)"/>
-          <path d="M0 402c135-20 224 18 351-2s250-31 449-3v203H0Z" fill="url(#water)"/>
-          <path d="M0 442c111-14 219 19 339 2s283-29 461-4M0 497c146-12 225 16 365 0s257-22 435-4M0 548c112-6 233 13 366 0s275-14 434-2" fill="none" stroke="#e7c18f" strokeOpacity=".22" strokeWidth="3"/>
-          <path d="m0 400 126-99 102 78 132-147 119 147 99-89 111 103 111-80" fill="none" stroke="#d8b07d" strokeOpacity=".48" strokeWidth="2"/>
-          <rect width="800" height="600" fill="#17120d" opacity=".13"/>
+    <div className="relative mx-auto h-[390px] w-full max-w-[560px] sm:h-[440px]" aria-hidden="true">
+      <div className="absolute inset-[8%_5%] rounded-full bg-amber-300/[0.045] blur-[70px]" />
+      <div className="absolute left-[12%] top-[12%] h-[74%] w-[74%] rounded-full border border-white/[0.055]" />
+      <div className="absolute left-[22%] top-[22%] h-[54%] w-[54%] rounded-full border border-white/[0.05]" />
+      <div className="absolute left-[32%] top-[32%] h-[34%] w-[34%] rounded-full border border-amber-300/10" />
+      <div className="absolute left-[48%] top-[1%] h-[96%] w-px bg-gradient-to-b from-transparent via-white/[0.08] to-transparent" />
+      <div className="absolute left-[1%] top-[50%] h-px w-[96%] bg-gradient-to-r from-transparent via-white/[0.08] to-transparent" />
+
+      <div className="absolute left-[5%] top-[15%] w-[250px] rounded-lg border border-white/10 bg-[#101317]/95 p-4 shadow-2xl backdrop-blur-md sm:left-[8%]">
+        <div className="flex items-center justify-between text-[9px] uppercase tracking-[.18em] text-white/40"><span>Tone curve</span><span className="text-amber-300/80">RGB</span></div>
+        <svg viewBox="0 0 250 132" className="mt-3 w-full overflow-visible">
+          <path d="M12 12V118H238" fill="none" stroke="rgba(255,255,255,.12)" />
+          <path d="M12 92H238M12 65H238M68 12V118M124 12V118M181 12V118" fill="none" stroke="rgba(255,255,255,.055)" />
+          <path d={curve} fill="none" stroke="#f6bd42" strokeWidth="2.5" />
+          <circle cx="136" cy="78" r="4" fill="#101317" stroke="#f6bd42" strokeWidth="2" />
         </svg>
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/30 via-transparent to-white/[0.03]" />
-        <div className="absolute bottom-4 left-4 rounded-md border border-white/15 bg-black/25 px-2.5 py-1.5 text-[10px] uppercase tracking-[.14em] text-white/75 backdrop-blur-sm">Golden hour · warm film</div>
       </div>
-      <div className="grid grid-cols-[1fr_auto] items-center gap-4 px-4 py-3.5">
-        <div>
-          <div className="mb-2 flex items-center justify-between text-[9px] uppercase tracking-[.16em] text-white/35"><span>Light</span><span>−1&nbsp;&nbsp; 0&nbsp;&nbsp; +1</span></div>
-          <div className="relative h-px bg-white/15"><span className="absolute left-[62%] top-1/2 h-2.5 w-2.5 -translate-y-1/2 rounded-full border border-amber-200 bg-amber-400 shadow-[0_0_12px_rgba(251,191,36,.5)]" /></div>
-        </div>
-        <div className="flex h-9 items-end gap-[3px]" aria-hidden="true">
-          {[5, 9, 15, 22, 30, 38, 45, 49, 44, 36, 29, 21, 15, 10, 6].map((h, i) => <i key={i} className="block w-[3px] rounded-t-sm bg-amber-400/65" style={{ height: `${h}px` }} />)}
+
+      <div className="absolute right-[2%] top-[38%] w-[205px] rounded-lg border border-white/10 bg-[#101317]/95 p-4 shadow-2xl backdrop-blur-md sm:right-[1%]">
+        <div className="flex items-center justify-between text-[9px] uppercase tracking-[.18em] text-white/40"><span>Color balance</span><span>3-way</span></div>
+        <div className="mt-5 flex justify-between">
+          {[["#d48f42", "Shadows"], ["#9ca8aa", "Midtones"], ["#d9b96d", "Highlights"]].map(([color, label]) => (
+            <div key={label} className="text-center">
+              <div className="mx-auto h-10 w-10 rounded-full border border-white/15 shadow-[inset_0_0_12px_rgba(0,0,0,.45)]" style={{ background: `radial-gradient(circle at 36% 30%, ${color}, #22272a 72%)` }} />
+              <span className="mt-2 block text-[8px] text-white/40">{label}</span>
+            </div>
+          ))}
         </div>
       </div>
+
+      <div className="absolute bottom-[10%] left-[12%] w-[210px] rounded-lg border border-white/10 bg-[#101317]/95 p-4 shadow-2xl backdrop-blur-md">
+        <div className="flex items-center justify-between text-[9px] uppercase tracking-[.18em] text-white/40"><span>Light analysis</span><span className="text-emerald-300/70">Live</span></div>
+        <div className="mt-4 flex h-12 items-end justify-center gap-[3px]">
+          {[8, 12, 18, 25, 33, 41, 46, 42, 36, 29, 21, 16, 11, 7, 4].map((h, i) => <i key={i} className="block w-[5px] rounded-t-sm bg-gradient-to-t from-amber-500/30 to-amber-300/80" style={{ height: `${h}px` }} />)}
+        </div>
+        <div className="mt-2 flex justify-between font-mono text-[8px] text-white/30"><span>SHADOW</span><span>MID</span><span>HIGHLIGHT</span></div>
+      </div>
+
+      <div className="absolute right-[19%] top-[15%] flex h-11 w-11 items-center justify-center rounded-full border border-amber-300/25 bg-amber-200/[0.06] text-amber-200/80 shadow-[0_0_36px_rgba(245,158,11,.1)]">
+        <span className="h-2 w-2 rounded-full bg-amber-300 shadow-[0_0_12px_rgba(252,211,77,.8)]" />
+      </div>
+      <span className="absolute bottom-[6%] right-[16%] font-mono text-[9px] uppercase tracking-[.2em] text-white/25">01 / Develop</span>
     </div>
   );
 }
@@ -68,7 +75,7 @@ export default function LandingHero({ onGetStarted }: Props) {
           </div>
         </header>
 
-        <section id="top" className="grid items-center gap-12 py-12 sm:py-16 lg:grid-cols-[1.05fr_.95fr] lg:gap-16 lg:py-[74px]">
+        <section id="top" className="grid min-h-[580px] items-center gap-8 py-10 sm:min-h-[620px] sm:py-12 lg:grid-cols-[1.05fr_.95fr] lg:gap-10 lg:py-14">
           <div className="max-w-[610px]">
             <p className="mb-5 flex items-center gap-3 text-[10px] font-medium uppercase tracking-[.22em] text-amber-300/85"><span className="h-px w-8 bg-amber-300/60" /> A considered photo workflow</p>
             <h1 className="text-[clamp(2.8rem,6.2vw,5.3rem)] font-semibold leading-[.99] tracking-[-.065em] text-[#f5f3ef]">Make the image<br />feel like <span className="font-serif font-normal italic tracking-[-.055em] text-amber-300">yours.</span></h1>
@@ -80,11 +87,7 @@ export default function LandingHero({ onGetStarted }: Props) {
             <div className="mt-10 flex flex-wrap gap-x-6 gap-y-2 border-t border-white/[0.09] pt-5 text-[10px] uppercase tracking-[.14em] text-white/38"><span>CR3 · NEF · ARW · DNG</span><span>WebGL2 rendering</span><span>Lightroom XMP</span></div>
           </div>
 
-          <div className="relative mx-auto w-full max-w-[570px] lg:ml-auto">
-            <div className="pointer-events-none absolute -inset-10 rounded-full bg-amber-300/[0.045] blur-3xl" />
-            <div className="relative"><PreviewArtwork /></div>
-            <div className="absolute -bottom-5 -left-5 hidden rounded-md border border-white/10 bg-[#101317] px-4 py-3 shadow-xl sm:block"><div className="font-mono text-[9px] uppercase tracking-[.16em] text-white/38">Color pipeline</div><div className="mt-1 text-xs text-white/80">Linear light <span className="px-1 text-amber-300">→</span> filmic tone</div></div>
-          </div>
+          <StudioGraphics />
         </section>
 
         <section className="grid gap-px border-t border-white/[.08] bg-white/[.08] sm:grid-cols-3" aria-label="Features">

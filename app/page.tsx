@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import LandingHero from "@/components/LandingHero";
 import EditorHeader from "@/components/EditorHeader";
 import PreviewColumn from "@/components/PreviewColumn";
@@ -34,6 +34,7 @@ export default function Home() {
   } = useEditorActions();
 
   const editorSectionRef = useRef<HTMLDivElement>(null);
+  const [editorOpened, setEditorOpened] = useState(false);
 
   const undo = useEditorStore((s) => s.undo);
   const redo = useEditorStore((s) => s.redo);
@@ -66,12 +67,17 @@ export default function Home() {
     editorSectionRef.current?.scrollIntoView({ behavior: "smooth" });
   }, []);
 
-  const showLanding = phase === "idle";
+  const showLanding = !editorOpened;
+
+  const openEditor = useCallback(() => {
+    setEditorOpened(true);
+    requestAnimationFrame(() => editorSectionRef.current?.scrollIntoView({ behavior: "smooth" }));
+  }, []);
+
+  if (showLanding) return <LandingHero onGetStarted={openEditor} />;
 
   return (
     <>
-      {showLanding && <LandingHero onGetStarted={scrollToEditor} />}
-
       <main
         ref={editorSectionRef}
         className="mx-auto max-w-[1500px] px-5 py-10 sm:py-14"
