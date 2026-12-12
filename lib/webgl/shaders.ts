@@ -79,6 +79,7 @@ uniform int u_ghostCount;
 uniform float u_ghostDispersal;
 uniform float u_chromaShift;
 uniform float u_streakAmount;
+uniform float u_flareAngle;
 
 vec3 sampleChroma(sampler2D tex, vec2 uv, float shift) {
   uv = vec2(clamp(uv.x, 0.0, 1.0), 1.0 - clamp(uv.y, 0.0, 1.0));
@@ -102,13 +103,15 @@ void main() {
     result += sampleChroma(u_src, offset, u_chromaShift * 0.008 * float(i + 1)) * weight;
   }
 
-  // Anamorphic horizontal streak
+  // Anamorphic streak, rotated in screen space by the user-selected angle.
   if (u_streakAmount > 0.0) {
     vec3 streak = vec3(0.0);
     float total = 0.0;
+    vec2 axis = vec2(cos(u_flareAngle), sin(u_flareAngle));
     for (int i = -6; i <= 6; i++) {
       float w = exp(-0.15 * float(i * i));
-      vec2 suv = vec2(clamp(v_uv.x + float(i) * 0.025, 0.0, 1.0), 1.0 - v_uv.y);
+      vec2 p = clamp(v_uv + axis * float(i) * 0.025, 0.0, 1.0);
+      vec2 suv = vec2(p.x, 1.0 - p.y);
       streak += texture(u_src, suv).rgb * w;
       total += w;
     }

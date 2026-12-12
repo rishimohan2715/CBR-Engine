@@ -11,18 +11,10 @@ const FEATURES = [
 function StudioGraphics() {
   return (
     <div className="relative mx-auto flex h-[300px] w-full max-w-[560px] items-center justify-center sm:h-[390px]" aria-hidden="true">
-      <div className="absolute h-48 w-48 rounded-full bg-amber-400/[0.08] blur-[72px] sm:h-64 sm:w-64" />
-      <div className="absolute h-52 w-52 rounded-full border border-amber-200/[0.08] sm:h-72 sm:w-72" />
-      <div className="absolute h-64 w-64 rounded-full border border-white/[0.05] sm:h-[22rem] sm:w-[22rem]" />
-      <div className="absolute h-px w-[80%] bg-gradient-to-r from-transparent via-white/[0.08] to-transparent" />
-      <div className="absolute h-[80%] w-px bg-gradient-to-b from-transparent via-white/[0.08] to-transparent" />
-      <div className="relative flex h-32 w-32 items-center justify-center rounded-full border border-amber-300/30 bg-[#0d0f11]/80 shadow-[0_0_70px_-14px_rgba(245,158,11,.45)] sm:h-40 sm:w-40">
-        <div className="absolute inset-2 rounded-full border border-amber-100/10" />
-        <div className="hero-logo-spin text-amber-300 drop-shadow-[0_0_18px_rgba(251,191,36,.7)]">
-          <Logo size={92} />
-        </div>
+      <div className="hero-logo-glow absolute h-40 w-40 rounded-full bg-amber-400/20 blur-[68px] sm:h-56 sm:w-56" />
+      <div className="hero-logo-spin relative text-amber-300 drop-shadow-[0_0_24px_rgba(251,191,36,.8)]">
+        <Logo size={160} />
       </div>
-      <span className="absolute bottom-[7%] font-mono text-[9px] uppercase tracking-[.22em] text-white/30">CBR · Color, brought to life</span>
     </div>
   );
 }

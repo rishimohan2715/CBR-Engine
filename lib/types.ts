@@ -227,6 +227,8 @@ export interface EffectSettings {
   halationHue: number;
   /** Screen-space lens flare intensity, 0 .. 100. */
   flareIntensity: number;
+  /** Rotation of the anamorphic streak axis, in degrees. */
+  flareAngle: number;
   /** Number of lens flare ghosts, 1 .. 8. */
   flareGhosts: number;
   /** Chromatic aberration on flare ghosts, 0 .. 100. */

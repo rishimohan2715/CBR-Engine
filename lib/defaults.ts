@@ -75,6 +75,7 @@ export const DEFAULT_EFFECTS: EffectSettings = {
   halationAmount: 0,
   halationHue: 15,
   flareIntensity: 0,
+  flareAngle: 0,
   flareGhosts: 4,
   flareChroma: 50,
   flareStreak: 0,

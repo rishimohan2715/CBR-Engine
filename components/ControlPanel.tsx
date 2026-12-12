@@ -144,8 +144,8 @@ export default function ControlPanel({ onCopilotChat }: Props) {
   };
 
   return (
-    <div className="rounded-2xl border border-edge bg-panel/60 p-5">
-      <div className="flex gap-1 overflow-x-auto rounded-lg bg-black/30 p-1">
+    <div className="rounded-2xl border border-edge bg-panel/60 p-3 sm:p-5">
+      <div className="flex snap-x snap-mandatory gap-1 overflow-x-auto touch-pan-x rounded-lg bg-black/30 p-1 scroll-slim">
         {TABS.map(({ id, label }) => (
           <button
             key={id}
@@ -153,7 +153,7 @@ export default function ControlPanel({ onCopilotChat }: Props) {
             disabled={!hasImage}
             onClick={() => setActiveTab(id)}
             className={[
-              "flex-1 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40",
+              "shrink-0 snap-start whitespace-nowrap rounded-md px-3 py-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 sm:flex-1 sm:py-1.5",
               activeTab === id
                 ? "bg-neon text-black"
                 : "text-gray-400 hover:text-neon",
@@ -248,6 +248,15 @@ export default function ControlPanel({ onCopilotChat }: Props) {
                     disabled={!hasImage}
                     onChange={(v) => liveEffects({ ...effects, flareStreak: v })}
                     onCommit={(v) => commitEffects({ ...effects, flareStreak: v })}
+                  />
+                  <ToneSlider
+                    label="Streak Angle"
+                    value={effects.flareAngle}
+                    min={-180}
+                    max={180}
+                    disabled={!hasImage}
+                    onChange={(v) => liveEffects({ ...effects, flareAngle: v })}
+                    onCommit={(v) => commitEffects({ ...effects, flareAngle: v })}
                   />
                 </>
               )}

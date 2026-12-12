@@ -57,6 +57,7 @@ export interface EffectUniformPack {
   halation: number;
   halationTint: [number, number, number];
   flareIntensity: number;
+  flareAngle: number;
   flareGhosts: number;
   flareChroma: number;
   flareStreak: number;
@@ -216,6 +217,7 @@ export function effectsToUniforms(effects: EffectSettings): EffectUniformPack {
     halation: toUnit(effects.halationAmount, 0, 100),
     halationTint: hueToRgb(effects.halationHue),
     flareIntensity: toUnit(effects.flareIntensity, 0, 100),
+    flareAngle: (clamp(effects.flareAngle, -180, 180) * Math.PI) / 180,
     flareGhosts: Math.round(clamp(effects.flareGhosts, 1, 8)),
     flareChroma: toUnit(effects.flareChroma, 0, 100),
     flareStreak: toUnit(effects.flareStreak, 0, 100),

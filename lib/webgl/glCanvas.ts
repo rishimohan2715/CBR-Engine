@@ -185,6 +185,7 @@ export function createEditorGL(
   const fgGhostDispersal = gl.getUniformLocation(flareGhostProgram, "u_ghostDispersal");
   const fgChromaShift = gl.getUniformLocation(flareGhostProgram, "u_chromaShift");
   const fgStreakAmount = gl.getUniformLocation(flareGhostProgram, "u_streakAmount");
+  const fgAngle = gl.getUniformLocation(flareGhostProgram, "u_flareAngle");
   const fcScene = gl.getUniformLocation(flareCompositeProgram, "u_scene");
   const fcFlare = gl.getUniformLocation(flareCompositeProgram, "u_flare");
   const fcIntensity = gl.getUniformLocation(flareCompositeProgram, "u_intensity");
@@ -470,6 +471,7 @@ export function createEditorGL(
         gl.uniform1f(fgGhostDispersal, 0.35);
         gl.uniform1f(fgChromaShift, fx.flareChroma);
         gl.uniform1f(fgStreakAmount, fx.flareStreak);
+        gl.uniform1f(fgAngle, fx.flareAngle);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
         // Pass 3: Composite flare onto the scene

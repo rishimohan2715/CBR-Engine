@@ -80,7 +80,7 @@ export default function Home() {
     <>
       <main
         ref={editorSectionRef}
-        className="mx-auto max-w-[1500px] px-5 py-10 sm:py-14"
+        className="mx-auto max-w-[1500px] px-3 py-5 sm:px-5 sm:py-10 lg:py-14"
       >
         <EditorHeader />
 

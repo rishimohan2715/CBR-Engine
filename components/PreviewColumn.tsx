@@ -67,7 +67,7 @@ export default function PreviewColumn({ editorRef, onFile }: Props) {
 
   return (
     <section className="space-y-6 lg:sticky lg:top-6 lg:self-start">
-      <div className="rounded-2xl border border-edge bg-panel/60 p-5">
+      <div className="rounded-2xl border border-edge bg-panel/60 p-3 sm:p-5">
         {!ingestion ? (
           <>
             <SectionTitle step="A" title="Ingest" />
@@ -101,7 +101,7 @@ export default function PreviewColumn({ editorRef, onFile }: Props) {
       </div>
 
       {ingestion && (
-        <div className="rounded-2xl border border-edge bg-panel/60 p-5">
+        <div className="rounded-2xl border border-edge bg-panel/60 p-3 sm:p-5">
           <SectionTitle
             step="Live"
             title={cropMode ? "Editor preview — cropping" : "Editor preview"}
@@ -160,7 +160,7 @@ export default function PreviewColumn({ editorRef, onFile }: Props) {
       )}
 
       {stats && (
-        <div className="rounded-2xl border border-edge bg-panel/60 p-5">
+        <div className="rounded-2xl border border-edge bg-panel/60 p-3 sm:p-5">
           <SectionTitle step="B" title="Luminance histogram (64×64 matrix)" />
           <div className="mt-4">
             <HistogramView stats={stats} />

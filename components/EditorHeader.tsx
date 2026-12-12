@@ -22,8 +22,8 @@ export default function EditorHeader() {
   const phase = useEditorStore((s) => s.phase);
 
   return (
-    <header className="mb-10">
-      <div className="flex items-start gap-4">
+    <header className="mb-6 sm:mb-10">
+      <div className="flex flex-wrap items-start gap-3 sm:flex-nowrap sm:gap-4">
         <div className="relative mt-0.5 flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-neon/25 bg-gradient-to-br from-neon/15 to-transparent shadow-[0_0_30px_-8px_rgba(245,158,11,0.6)]">
           <span className="pointer-events-none absolute inset-0 rounded-2xl ring-1 ring-inset ring-white/5" />
           <Logo size={28} />
@@ -38,7 +38,7 @@ export default function EditorHeader() {
               RAW &middot; Live &middot; AI
             </span>
           </div>
-          <p className="mt-2.5 max-w-2xl text-sm leading-relaxed text-gray-400">
+          <p className="mt-2 max-w-2xl text-xs leading-relaxed text-gray-400 sm:mt-2.5 sm:text-sm">
             A live color-grading studio for RAW photos. Drag sliders and color
             wheels or just{" "}
             <span className="text-gray-200">describe the look you want</span>{" "}
@@ -48,7 +48,7 @@ export default function EditorHeader() {
             <span className="font-mono text-amber-200/90">.xmp</span> preset,
             or save your images and looks to your library.
           </p>
-          <div className="mt-4 flex flex-wrap gap-2">
+          <div className="mt-4 hidden flex-wrap gap-2 sm:flex">
             {HEADER_BADGES.map((b) => (
               <span
                 key={b}
@@ -61,7 +61,7 @@ export default function EditorHeader() {
           </div>
         </div>
 
-        <div className="mt-0.5 flex shrink-0 items-center gap-2">
+        <div className="ml-auto flex shrink-0 items-center gap-2 sm:mt-0.5">
           {phase === "ready" && (
             <div className="flex items-center gap-1 rounded-xl border border-edge bg-black/30 p-1">
               <button
