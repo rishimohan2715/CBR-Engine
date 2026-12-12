@@ -91,3 +91,13 @@ html {
   background: transparent;
 }
 
+
+@keyframes hero-logo-clockwise {
+  to { transform: rotate(360deg); }
+}
+.hero-logo-spin {
+  animation: hero-logo-clockwise 28s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-logo-spin { animation: none; }
+}

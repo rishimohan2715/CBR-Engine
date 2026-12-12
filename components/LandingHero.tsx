@@ -9,48 +9,20 @@ const FEATURES = [
 ];
 
 function StudioGraphics() {
-  const curve = "M12 118 C48 116 58 100 82 96 S118 94 136 78 S165 57 184 53 S214 50 238 14";
   return (
-    <div className="relative mx-auto h-[390px] w-full max-w-[560px] sm:h-[440px]" aria-hidden="true">
-      <div className="absolute inset-[10%_8%] rounded-full bg-amber-300/[0.025] blur-[70px]" />
-      <div className="absolute left-[10%] top-[9%] h-[78%] w-[80%] border border-white/[0.045]" />
-      <div className="absolute left-[50%] top-[9%] h-[78%] w-px bg-white/[0.045]" />
-      <div className="absolute left-[10%] top-[48%] h-px w-[80%] bg-white/[0.045]" />
-
-      <div className="absolute left-[4%] top-[14%] w-[250px] border border-white/[0.09] bg-[#101317] p-4 sm:left-[8%]">
-        <div className="flex items-center justify-between text-[9px] uppercase tracking-[.18em] text-white/40"><span>Tone curve</span><span className="text-amber-300/80">RGB</span></div>
-        <svg viewBox="0 0 250 132" className="mt-3 w-full overflow-visible">
-          <path d="M12 12V118H238" fill="none" stroke="rgba(255,255,255,.12)" />
-          <path d="M12 92H238M12 65H238M68 12V118M124 12V118M181 12V118" fill="none" stroke="rgba(255,255,255,.055)" />
-          <path d={curve} fill="none" stroke="#f6bd42" strokeWidth="2.5" />
-          <circle cx="136" cy="78" r="4" fill="#101317" stroke="#f6bd42" strokeWidth="2" />
-        </svg>
-      </div>
-
-      <div className="absolute right-[1%] top-[38%] w-[205px] border border-white/[0.09] bg-[#101317] p-4 sm:right-[1%]">
-        <div className="flex items-center justify-between text-[9px] uppercase tracking-[.18em] text-white/40"><span>Color balance</span><span>3-way</span></div>
-        <div className="mt-5 flex justify-between">
-          {[["#d48f42", "Shadows"], ["#9ca8aa", "Midtones"], ["#d9b96d", "Highlights"]].map(([color, label]) => (
-            <div key={label} className="text-center">
-              <div className="mx-auto h-10 w-10 rounded-full border border-white/15" style={{ background: `radial-gradient(circle at 36% 30%, ${color}, #22272a 72%)` }} />
-              <span className="mt-2 block text-[8px] text-white/40">{label}</span>
-            </div>
-          ))}
+    <div className="relative mx-auto flex h-[300px] w-full max-w-[560px] items-center justify-center sm:h-[390px]" aria-hidden="true">
+      <div className="absolute h-48 w-48 rounded-full bg-amber-400/[0.08] blur-[72px] sm:h-64 sm:w-64" />
+      <div className="absolute h-52 w-52 rounded-full border border-amber-200/[0.08] sm:h-72 sm:w-72" />
+      <div className="absolute h-64 w-64 rounded-full border border-white/[0.05] sm:h-[22rem] sm:w-[22rem]" />
+      <div className="absolute h-px w-[80%] bg-gradient-to-r from-transparent via-white/[0.08] to-transparent" />
+      <div className="absolute h-[80%] w-px bg-gradient-to-b from-transparent via-white/[0.08] to-transparent" />
+      <div className="relative flex h-32 w-32 items-center justify-center rounded-full border border-amber-300/30 bg-[#0d0f11]/80 shadow-[0_0_70px_-14px_rgba(245,158,11,.45)] sm:h-40 sm:w-40">
+        <div className="absolute inset-2 rounded-full border border-amber-100/10" />
+        <div className="hero-logo-spin text-amber-300 drop-shadow-[0_0_18px_rgba(251,191,36,.7)]">
+          <Logo size={92} />
         </div>
       </div>
-
-      <div className="absolute bottom-[10%] left-[9%] w-[210px] border border-white/[0.09] bg-[#101317] p-4">
-        <div className="flex items-center justify-between text-[9px] uppercase tracking-[.18em] text-white/40"><span>Light analysis</span><span className="text-emerald-300/70">Live</span></div>
-        <div className="mt-4 flex h-12 items-end justify-center gap-[3px]">
-          {[8, 12, 18, 25, 33, 41, 46, 42, 36, 29, 21, 16, 11, 7, 4].map((h, i) => <i key={i} className="block w-[5px] rounded-t-sm bg-gradient-to-t from-amber-500/30 to-amber-300/80" style={{ height: `${h}px` }} />)}
-        </div>
-        <div className="mt-2 flex justify-between font-mono text-[8px] text-white/30"><span>SHADOW</span><span>MID</span><span>HIGHLIGHT</span></div>
-      </div>
-
-      <div className="absolute right-[19%] top-[15%] flex h-8 w-8 items-center justify-center rounded-full border border-amber-300/20 bg-[#111418]">
-        <span className="h-1.5 w-1.5 rounded-full bg-amber-300" />
-      </div>
-      <span className="absolute bottom-[6%] right-[16%] font-mono text-[9px] uppercase tracking-[.2em] text-white/25">01 / Develop</span>
+      <span className="absolute bottom-[7%] font-mono text-[9px] uppercase tracking-[.22em] text-white/30">CBR · Color, brought to life</span>
     </div>
   );
 }
