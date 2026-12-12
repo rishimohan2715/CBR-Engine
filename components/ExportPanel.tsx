@@ -107,7 +107,7 @@ export default function ExportPanel({
         </button>
       </div>
       <p className="mt-2 text-[11px] text-gray-500">
-        {ingestion.preview.width} × {ingestion.preview.height} px · PNG is lossless; JPG and WebP use maximum quality.
+        {ingestion.preview.width} × {ingestion.preview.height} px · PNG preserves the rendered pixels losslessly; JPG and WebP are lossy formats.
         {ingestion.preview.fromEmbeddedThumbnail ? " This RAW file is using its embedded preview." : ""}
       </p>
 

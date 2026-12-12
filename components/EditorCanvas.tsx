@@ -31,7 +31,7 @@ export interface EditorCanvasHandle {
   /** Imperative render call — bypasses React state for smooth drag performance. */
   render(settings: DevelopSettings): void;
   /** Export the current rendered frame as a blob in the specified format. */
-  capture(type?: string, quality?: number, scale?: number): Promise<Blob>;
+  capture(type?: string, quality?: number): Promise<Blob>;
   /** The live <canvas> element, for callers that need to read its pixels directly (e.g. the scope). */
   getCanvas(): HTMLCanvasElement | null;
 }
@@ -153,21 +153,11 @@ function EditorCanvas({
       render(next: DevelopSettings) {
         glRef.current?.render({ ...frameRef.current, settings: next });
       },
-      async capture(type = "image/png", quality?: number, scale = 1.0) {
+      async capture(type = "image/png", quality?: number) {
         const gl = glRef.current;
         if (!gl) throw new Error("Editor not ready.");
-        
-        const canvas = canvasRef.current;
-        if (!canvas) throw new Error("Canvas not ready.");
-        
-        const origW = canvas.width;
-        const origH = canvas.height;
-        
-        if (scale !== 1.0) {
-          canvas.width = Math.round(origW * scale);
-          canvas.height = Math.round(origH * scale);
-        }
-        
+        if (!canvasRef.current) throw new Error("Canvas not ready.");
+
         gl.render({ ...frameRef.current, maskOverlay: false });
         let blob: Blob;
         try {
@@ -175,13 +165,6 @@ function EditorCanvas({
         } finally {
           gl.render(frameRef.current);
         }
-        
-        if (scale !== 1.0) {
-          canvas.width = origW;
-          canvas.height = origH;
-          gl.render(frameRef.current);
-        }
-        
         return blob;
       },
       getCanvas() {

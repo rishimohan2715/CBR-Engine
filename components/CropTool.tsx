@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { DEFAULT_CROP } from "@/lib/defaults";
 import type { CropState } from "@/lib/types";
 
@@ -25,10 +25,20 @@ export const ASPECT_PRESETS: AspectPreset[] = [
 ];
 
 /** Largest centered crop window matching `ratio`, in normalized units. */
-export function fitAspect(ratio: number | null, imageAspect: number, angle: number): CropState {
+export function fitAspect(
+  ratio: number | null,
+  imageAspect: number,
+  angle: number,
+  rotation: number = 0
+): CropState {
   if (ratio === null) return { ...DEFAULT_CROP, angle };
-  // normalized w/h must equal ratio/imageAspect for the pixel result to hit `ratio`.
-  const normRatio = ratio / imageAspect;
+  // Crop coordinates are in source-image space. A quarter turn swaps output
+  // dimensions, so the source-space crop ratio is the reciprocal of the
+  // desired output ratio after accounting for the image's display aspect.
+  const quarterTurn = Math.abs(Math.round(rotation / 90)) % 2 === 1;
+  const normRatio = quarterTurn
+    ? 1 / (imageAspect * ratio)
+    : ratio / imageAspect;
   let w = 1;
   let h = 1;
   if (normRatio >= 1) h = 1 / normRatio;
@@ -41,8 +51,26 @@ export function fitAspect(ratio: number | null, imageAspect: number, angle: numb
 // ---------------------------------------------------------------------------
 
 type DragMode =
-  | { kind: "move"; startX: number; startY: number; orig: CropState }
-  | { kind: "resize"; corner: "nw" | "ne" | "sw" | "se"; orig: CropState };
+  | { kind: "move"; startX: number; startY: number; orig: CropRect }
+  | { kind: "resize"; corner: "nw" | "ne" | "sw" | "se"; orig: CropRect };
+
+type CropRect = Pick<CropState, "x" | "y" | "w" | "h">;
+
+function cropToDisplay(crop: CropRect, rotation: number): CropRect {
+  const turn = ((Math.round(rotation / 90) % 4) + 4) % 4;
+  if (turn === 1) return { x: crop.y, y: 1 - crop.x - crop.w, w: crop.h, h: crop.w };
+  if (turn === 2) return { x: 1 - crop.x - crop.w, y: 1 - crop.y - crop.h, w: crop.w, h: crop.h };
+  if (turn === 3) return { x: 1 - crop.y - crop.h, y: crop.x, w: crop.h, h: crop.w };
+  return crop;
+}
+
+function displayToCrop(rect: CropRect, rotation: number): CropRect {
+  const turn = ((Math.round(rotation / 90) % 4) + 4) % 4;
+  if (turn === 1) return { x: 1 - rect.y - rect.h, y: rect.x, w: rect.h, h: rect.w };
+  if (turn === 2) return { x: 1 - rect.x - rect.w, y: 1 - rect.y - rect.h, w: rect.w, h: rect.h };
+  if (turn === 3) return { x: rect.y, y: 1 - rect.x - rect.w, w: rect.h, h: rect.w };
+  return rect;
+}
 
 interface CropOverlayProps {
   crop: CropState;
@@ -53,6 +81,7 @@ interface CropOverlayProps {
   imageAspect: number;
   /** Locked output ratio, or null for free-form. */
   aspectRatio: number | null;
+  rotation?: number;
 }
 
 const MIN_SIZE = 0.08;
@@ -69,14 +98,43 @@ export function CropOverlay({
   onCommit,
   imageAspect,
   aspectRatio,
+  rotation = 0,
 }: CropOverlayProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const drag = useRef<DragMode | null>(null);
+  const [imageFrame, setImageFrame] = useState({ left: 0, top: 0, width: 0, height: 0 });
+
+  useEffect(() => {
+    const stage = containerRef.current;
+    const image = stage?.parentElement?.querySelector<HTMLCanvasElement>(".editor-photo-canvas");
+    if (!stage || !image) return;
+
+    const measure = () => {
+      const stageRect = stage.getBoundingClientRect();
+      const imageRect = image.getBoundingClientRect();
+      setImageFrame({
+        left: imageRect.left - stageRect.left,
+        top: imageRect.top - stageRect.top,
+        width: imageRect.width,
+        height: imageRect.height,
+      });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(stage);
+    observer.observe(image);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, []);
 
   const toNorm = useCallback((e: React.PointerEvent): { x: number; y: number } => {
-    const el = containerRef.current;
-    if (!el) return { x: 0, y: 0 };
-    const rect = el.getBoundingClientRect();
+    const stage = containerRef.current;
+    const image = stage?.parentElement?.querySelector<HTMLCanvasElement>(".editor-photo-canvas");
+    if (!stage || !image) return { x: 0, y: 0 };
+    const rect = image.getBoundingClientRect();
     return {
       x: Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width)),
       y: Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height)),
@@ -88,18 +146,19 @@ export function CropOverlay({
       e.stopPropagation();
       (e.target as Element).setPointerCapture(e.pointerId);
       const p = toNorm(e);
-      drag.current = { kind: "move", startX: p.x - crop.x, startY: p.y - crop.y, orig: crop };
+      const displayed = cropToDisplay(crop, rotation);
+      drag.current = { kind: "move", startX: p.x - displayed.x, startY: p.y - displayed.y, orig: displayed };
     },
-    [crop, toNorm]
+    [crop, rotation, toNorm]
   );
 
   const startResize = useCallback(
     (corner: "nw" | "ne" | "sw" | "se") => (e: React.PointerEvent) => {
       e.stopPropagation();
       (e.target as Element).setPointerCapture(e.pointerId);
-      drag.current = { kind: "resize", corner, orig: crop };
+      drag.current = { kind: "resize", corner, orig: cropToDisplay(crop, rotation) };
     },
-    [crop]
+    [crop, rotation]
   );
 
   const handleMove = useCallback(
@@ -107,11 +166,12 @@ export function CropOverlay({
       const mode = drag.current;
       if (!mode) return;
       const p = toNorm(e);
+      const displayed = cropToDisplay(crop, rotation);
 
       if (mode.kind === "move") {
-        const x = Math.min(1 - crop.w, Math.max(0, p.x - mode.startX));
-        const y = Math.min(1 - crop.h, Math.max(0, p.y - mode.startY));
-        onChange({ ...crop, x, y });
+        const x = Math.min(1 - displayed.w, Math.max(0, p.x - mode.startX));
+        const y = Math.min(1 - displayed.h, Math.max(0, p.y - mode.startY));
+        onChange({ ...crop, ...displayToCrop({ ...displayed, x, y }, rotation) });
         return;
       }
 
@@ -141,9 +201,9 @@ export function CropOverlay({
 
       const x = corner === "nw" || corner === "sw" ? anchorX - w : anchorX;
       const y = corner === "nw" || corner === "ne" ? anchorY - h : anchorY;
-      onChange({ ...crop, x, y, w, h });
+      onChange({ ...crop, ...displayToCrop({ x, y, w, h }, rotation) });
     },
-    [crop, onChange, toNorm, aspectRatio, imageAspect]
+    [crop, rotation, onChange, toNorm, aspectRatio, imageAspect]
   );
 
   const endDrag = useCallback(() => {
@@ -153,6 +213,7 @@ export function CropOverlay({
 
   const handleClass =
     "absolute h-3.5 w-3.5 rounded-full border-2 border-white bg-neon shadow-[0_0_6px_rgba(0,0,0,0.8)]";
+  const displayed = cropToDisplay(crop, rotation);
 
   return (
     <div
@@ -160,14 +221,15 @@ export function CropOverlay({
       className="absolute inset-0 touch-none select-none"
       onPointerMove={handleMove}
       onPointerUp={endDrag}
+      onPointerCancel={endDrag}
     >
       <div
-        className="absolute cursor-move border border-white/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.6)]"
+        className="absolute touch-none cursor-move border border-white/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.6)]"
         style={{
-          left: `${crop.x * 100}%`,
-          top: `${crop.y * 100}%`,
-          width: `${crop.w * 100}%`,
-          height: `${crop.h * 100}%`,
+          left: imageFrame.width ? imageFrame.left + displayed.x * imageFrame.width : `${displayed.x * 100}%`,
+          top: imageFrame.height ? imageFrame.top + displayed.y * imageFrame.height : `${displayed.y * 100}%`,
+          width: imageFrame.width ? displayed.w * imageFrame.width : `${displayed.w * 100}%`,
+          height: imageFrame.height ? displayed.h * imageFrame.height : `${displayed.h * 100}%`,
         }}
         onPointerDown={startMove}
       >

@@ -33,6 +33,9 @@ export const DEFAULT_DEVELOP_SETTINGS: DevelopSettings = {
   highlightLum: 0,
   highlightBlending: 50,
   highlightBalance: 0,
+  globalHue: 0,
+  globalSat: 0,
+  globalLum: 0,
   hslRedHue: 0,
   hslRedSat: 0,
   hslRedLum: 0,
@@ -102,4 +105,4 @@ export const DEFAULT_CURVE_POINTS: CurvePoint[] = [
 ];
 
 /** Full frame, no rotation. */
-export const DEFAULT_CROP: CropState = { x: 0, y: 0, w: 1, h: 1, angle: 0 };
+export const DEFAULT_CROP: CropState = { x: 0, y: 0, w: 1, h: 1, angle: 0, rotation: 0 };

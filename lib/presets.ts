@@ -27,6 +27,7 @@ const base: DevelopSettings = {
   shadowHue: 0, shadowSat: 0, shadowLum: 0, shadowBlending: 50, shadowBalance: 0,
   midtoneHue: 0, midtoneSat: 0, midtoneLum: 0, midtoneBlending: 50, midtoneBalance: 0,
   highlightHue: 0, highlightSat: 0, highlightLum: 0, highlightBlending: 50, highlightBalance: 0,
+  globalHue: 0, globalSat: 0, globalLum: 0,
   hslRedHue: 0, hslRedSat: 0, hslRedLum: 0,
   hslOrangeHue: 0, hslOrangeSat: 0, hslOrangeLum: 0,
   hslYellowHue: 0, hslYellowSat: 0, hslYellowLum: 0,

@@ -3,18 +3,16 @@
 /**
  * Main-thread client for the raw-decode Web Worker. Spins up a worker,
  * transfers the file bytes in, and resolves with an ImagePreview once the
- * decoded bitmap is transferred back. Throws WorkerUnavailableError when the
- * environment can't construct a worker, so the caller can fall back to the
- * synchronous main-thread decoder.
+ * decoded bitmap is transferred back. RAW files are never silently replaced
+ * with low-resolution embedded previews or a lower-quality fallback decode.
  */
 
-import { UnsupportedRawError } from "./rawDecode";
 import type { RawWorkerResponse } from "./rawDecode.worker";
 import type { ImagePreview } from "./types";
 
 export class WorkerUnavailableError extends Error {
   constructor() {
-    super("Web Workers are not available in this environment.");
+    super("Full-resolution RAW development requires Web Workers, which are unavailable in this browser.");
     this.name = "WorkerUnavailableError";
   }
 }
@@ -43,9 +41,7 @@ export async function decodeRawViaWorker(file: File): Promise<ImagePreview> {
           fromEmbeddedThumbnail: false,
         });
       } else {
-        // Preserve the "unsupported raw" semantics so the UI shows the same
-        // clear message the main-thread decoder would have.
-        reject(new UnsupportedRawError(data.error));
+        reject(new Error(data.error));
       }
     };
     worker.onerror = (e) => {

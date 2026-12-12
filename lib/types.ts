@@ -32,7 +32,7 @@ export interface ImagePreview {
   bitmap: ImageBitmap;
   width: number;
   height: number;
-  /** True when the preview came from an embedded RAW thumbnail rather than a decoded JPEG. */
+  /** Retained for older saved sessions; new RAW imports always decode sensor pixels. */
   fromEmbeddedThumbnail: boolean;
 }
 
@@ -129,9 +129,9 @@ export interface DevelopSettings {
   shadowSat: number;
   /** Shadows wheel luminance, -100 .. 100. */
   shadowLum: number;
-  /** Shadows mask width / feather, 0 (tight) .. 100 (broad). Default 50. */
+  /** Shared Color Grading blending value (stored per range for compatibility). */
   shadowBlending: number;
-  /** Shadows mask center shift along the tonal range, -100 .. 100. */
+  /** Shared Color Grading balance value (stored per range for compatibility). */
   shadowBalance: number;
   /** Midtones wheel hue angle, 0 .. 359 degrees. */
   midtoneHue: number;
@@ -139,9 +139,9 @@ export interface DevelopSettings {
   midtoneSat: number;
   /** Midtones wheel luminance, -100 .. 100. */
   midtoneLum: number;
-  /** Midtones mask width / feather, 0 .. 100. Default 50. */
+  /** Shared Color Grading blending value mirrored for each tonal range. */
   midtoneBlending: number;
-  /** Midtones mask center shift along the tonal range, -100 .. 100. */
+  /** Shared Color Grading balance value mirrored for each tonal range. */
   midtoneBalance: number;
   /** Highlights wheel hue angle, 0 .. 359 degrees. */
   highlightHue: number;
@@ -149,10 +149,14 @@ export interface DevelopSettings {
   highlightSat: number;
   /** Highlights wheel luminance, -100 .. 100. */
   highlightLum: number;
-  /** Highlights mask width / feather, 0 .. 100. Default 50. */
+  /** Shared Color Grading blending value mirrored for each tonal range. */
   highlightBlending: number;
-  /** Highlights mask center shift along the tonal range, -100 .. 100. */
+  /** Shared Color Grading balance value mirrored for each tonal range. */
   highlightBalance: number;
+  /** Global Color Grading hue, saturation, and luminance. */
+  globalHue: number;
+  globalSat: number;
+  globalLum: number;
 
   // --- HSL Color Mixer (Lightroom HSL/Color panel) ---
   // Red
@@ -286,6 +290,20 @@ export interface CropState {
   h: number;
   /** Straighten rotation in degrees, -45 .. 45. */
   angle: number;
+  /** Quarter-turn orientation applied before straighten, one of 0/90/180/270. */
+  rotation?: 0 | 90 | 180 | 270;
+  /** Vertical keystone correction, Lightroom-style transform range -100..100. */
+  perspectiveVertical?: number;
+  /** Horizontal keystone correction, Lightroom-style transform range -100..100. */
+  perspectiveHorizontal?: number;
+  /** Transform aspect adjustment, -100..100. */
+  perspectiveAspect?: number;
+  /** Transform scale in percent; 100 is neutral. */
+  perspectiveScale?: number;
+  /** Horizontal transform offset, -100..100. */
+  perspectiveX?: number;
+  /** Vertical transform offset, -100..100. */
+  perspectiveY?: number;
 }
 
 // ---------------------------------------------------------------------------

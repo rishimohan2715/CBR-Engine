@@ -29,7 +29,8 @@ export interface UniformPack {
   shadowHSL: [number, number, number];
   midtoneHSL: [number, number, number];
   highlightHSL: [number, number, number];
-  /** Per-region [blending 0..1, balance -1..1]. */
+  globalHSL: [number, number, number];
+  /** Shared [blending 0..1, balance -1..1], mirrored for the three GPU masks. */
   shadowBB: [number, number];
   midtoneBB: [number, number];
   highlightBB: [number, number];
@@ -48,7 +49,7 @@ export interface UniformPack {
 
   /** True when clarity/dehaze need the broad (large-radius) blur pass. */
   needsBroadBlur: boolean;
-  /** True when texture/noise-reduction need the fine (small-radius) blur pass. */
+  /** True when sharpening/noise-reduction need the fine blur pass. Texture uses native-resolution taps. */
   needsFineBlur: boolean;
 }
 
@@ -129,7 +130,19 @@ export function settingsToUniforms(settings: DevelopSettings): UniformPack {
   ];
 
   const gradingActive =
-    settings.shadowSat > 0 || settings.midtoneSat > 0 || settings.highlightSat > 0;
+    settings.shadowSat > 0 || settings.shadowLum !== 0 ||
+    settings.midtoneSat > 0 || settings.midtoneLum !== 0 ||
+    settings.highlightSat > 0 || settings.highlightLum !== 0 ||
+    settings.globalSat > 0 || settings.globalLum !== 0;
+  const sharedBlending = toUnit(
+    (settings.shadowBlending + settings.midtoneBlending + settings.highlightBlending) / 3,
+    0,
+    100
+  );
+  const sharedBalance = toBipolarUnit(
+    (settings.shadowBalance + settings.midtoneBalance + settings.highlightBalance) / 3,
+    100
+  );
 
   return {
     exposure: settings.exposure,
@@ -158,12 +171,10 @@ export function settingsToUniforms(settings: DevelopSettings): UniformPack {
       settings.highlightSat,
       settings.highlightLum
     ),
-    shadowBB: [toUnit(settings.shadowBlending, 0, 100), toBipolarUnit(settings.shadowBalance, 100)],
-    midtoneBB: [toUnit(settings.midtoneBlending, 0, 100), toBipolarUnit(settings.midtoneBalance, 100)],
-    highlightBB: [
-      toUnit(settings.highlightBlending, 0, 100),
-      toBipolarUnit(settings.highlightBalance, 100),
-    ],
+    globalHSL: toWheelHSL(settings.globalHue, settings.globalSat, settings.globalLum),
+    shadowBB: [sharedBlending, sharedBalance],
+    midtoneBB: [sharedBlending, sharedBalance],
+    highlightBB: [sharedBlending, sharedBalance],
     gradingActive,
 
     hslRed: [toBipolarUnit(settings.hslRedHue, 100), toBipolarUnit(settings.hslRedSat, 100), toBipolarUnit(settings.hslRedLum, 100)],
@@ -187,7 +198,6 @@ export function settingsToUniforms(settings: DevelopSettings): UniformPack {
 
     needsBroadBlur: settings.clarity !== 0 || settings.dehaze !== 0,
     needsFineBlur:
-      settings.texture !== 0 ||
       settings.sharpness !== 0 ||
       settings.luminanceNR !== 0 ||
       settings.colorNR !== 0,
@@ -240,30 +250,31 @@ function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
 
-// Per-region weighting. Each region is now fully independent (its own blending
-// = mask width and balance = mask center), so the three no longer sum to 1 —
-// they can overlap freely, which is what gives each wheel its own reach. These
-// are exact mirrors of the fragment shader so they can be unit-tested off-GPU.
+// Shared Lightroom-style Blending and Balance weighting. These functions
+// mirror the fragment shader for the range preview.
 //
 // blending is 0..1 (already normalized), balance is -1..1.
 
 /** SHADOWS: a shelf anchored at the dark end, feathering upward. */
 export function shadowWeight(luma: number, blending: number, balance: number): number {
-  const center = clamp(0.25 + clamp(balance, -1, 1) * 0.35, 0.02, 0.98);
-  const width = lerp(0.08, 0.55, clamp(blending, 0, 1));
-  return 1 - smoothstep(center, center + width, luma);
+  const b = clamp(blending, 0, 1);
+  const feather = lerp(0.06, 0.3, b);
+  const split = 0.35 - clamp(balance, -1, 1) * 0.25;
+  return 1 - smoothstep(split - feather, split + feather, luma);
 }
 
 /** HIGHLIGHTS: a shelf anchored at the bright end, feathering downward. */
 export function highlightWeight(luma: number, blending: number, balance: number): number {
-  const center = clamp(0.75 + clamp(balance, -1, 1) * 0.35, 0.02, 0.98);
-  const width = lerp(0.08, 0.55, clamp(blending, 0, 1));
-  return smoothstep(center - width, center, luma);
+  const b = clamp(blending, 0, 1);
+  const feather = lerp(0.06, 0.3, b);
+  const split = 0.65 - clamp(balance, -1, 1) * 0.25;
+  return smoothstep(split - feather, split + feather, luma);
 }
 
 /** MIDTONES: a symmetric bump centered in the tonal range. */
 export function midtoneWeight(luma: number, blending: number, balance: number): number {
-  const center = clamp(0.5 + clamp(balance, -1, 1) * 0.35, 0.02, 0.98);
-  const width = lerp(0.12, 0.5, clamp(blending, 0, 1));
-  return 1 - smoothstep(0, width, Math.abs(luma - center));
+  const b = clamp(blending, 0, 1);
+  const center = clamp(0.5 + clamp(balance, -1, 1) * 0.18, 0.02, 0.98);
+  const radius = lerp(0.24, 0.42, b);
+  return 1 - smoothstep(0, radius, Math.abs(luma - center));
 }
