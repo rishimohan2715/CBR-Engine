@@ -10,10 +10,10 @@ const FEATURES = [
 
 function StudioGraphics() {
   return (
-    <div className="relative mx-auto flex h-[min(34vw,130px)] w-full max-w-[520px] items-center justify-center sm:h-[280px] lg:h-[320px]" aria-hidden="true">
-      <div className="hero-logo-glow absolute h-[min(30vw,115px)] w-[min(30vw,115px)] rounded-full bg-amber-400/20 blur-[48px] sm:h-[240px] sm:w-[240px]" />
-      <div className="hero-logo-spin relative h-[min(30vw,120px)] w-[min(30vw,120px)] text-amber-300 drop-shadow-[0_0_18px_rgba(251,191,36,.7)] sm:h-[240px] sm:w-[240px] lg:h-[min(20vw,220px)] lg:w-[min(20vw,220px)]">
-        <Logo size={220} className="h-full w-full" />
+    <div className="relative mx-auto flex h-[min(28vw,110px)] w-full max-w-[520px] items-center justify-center sm:h-[230px] lg:h-[260px]" aria-hidden="true">
+      <div className="hero-logo-glow absolute h-[min(25vw,96px)] w-[min(25vw,96px)] rounded-full bg-amber-400/20 blur-[40px] sm:h-[200px] sm:w-[200px]" />
+      <div className="hero-logo-spin relative h-[min(25vw,100px)] w-[min(25vw,100px)] text-amber-300 drop-shadow-[0_0_16px_rgba(251,191,36,.65)] sm:h-[200px] sm:w-[200px] lg:h-[min(16vw,180px)] lg:w-[min(16vw,180px)]">
+        <Logo size={180} className="h-full w-full" />
       </div>
     </div>
   );
