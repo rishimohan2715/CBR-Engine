@@ -188,6 +188,8 @@ export function createEditorGL(
   const fgChromaShift = gl.getUniformLocation(flareGhostProgram, "u_chromaShift");
   const fgStreakAmount = gl.getUniformLocation(flareGhostProgram, "u_streakAmount");
   const fgAngle = gl.getUniformLocation(flareGhostProgram, "u_flareAngle");
+  const fgAspect = gl.getUniformLocation(flareGhostProgram, "u_aspect");
+  const fgHaloWidth = gl.getUniformLocation(flareGhostProgram, "u_haloWidth");
   const fcScene = gl.getUniformLocation(flareCompositeProgram, "u_scene");
   const fcFlare = gl.getUniformLocation(flareCompositeProgram, "u_flare");
   const fcIntensity = gl.getUniformLocation(flareCompositeProgram, "u_intensity");
@@ -224,9 +226,11 @@ export function createEditorGL(
 
   // Flare pipeline FBOs (quarter resolution for performance)
   const fbFlareThresh = gl.createFramebuffer();
+  const fbFlareBlur = gl.createFramebuffer();
   const fbFlareGhost = gl.createFramebuffer();
   const fbMainCapture = gl.createFramebuffer();
   let texFlareThresh: WebGLTexture | null = null;
+  let texFlareBlur: WebGLTexture | null = null;
   let texFlareGhost: WebGLTexture | null = null;
   let texMainCapture: WebGLTexture | null = null;
   let flareW = 0, flareH = 0, flareOutW = 0, flareOutH = 0;
@@ -243,16 +247,19 @@ export function createEditorGL(
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 1, 1, 0, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array([0]));
 
   const allocFlareTargets = (width: number, height: number) => {
-    for (const t of [texFlareThresh, texFlareGhost, texMainCapture]) if (t) gl.deleteTexture(t);
+    for (const t of [texFlareThresh, texFlareBlur, texFlareGhost, texMainCapture]) if (t) gl.deleteTexture(t);
     flareOutW = width;
     flareOutH = height;
     flareW = Math.max(1, Math.round(width / 2));
     flareH = Math.max(1, Math.round(height / 2));
     texFlareThresh = makeColorTexture(gl, flareW, flareH);
+    texFlareBlur = makeColorTexture(gl, flareW, flareH);
     texFlareGhost = makeColorTexture(gl, flareW, flareH);
     texMainCapture = makeColorTexture(gl, width, height);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbFlareThresh);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texFlareThresh, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbFlareBlur);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texFlareBlur, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbFlareGhost);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texFlareGhost, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbMainCapture);
@@ -508,7 +515,30 @@ export function createEditorGL(
         gl.uniform1f(ftThreshold, 0.7);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
-        // Pass 2: Ghost generation + chromatic aberration + streaks
+        // Pass 2: Blur the highlight mask (separable, ping-ponged back into
+        // texFlareThresh). Without this the ghosts are hard-edged miniature
+        // copies of the highlight's exact shape, which is the main reason a
+        // screen-space flare reads as fake rather than as scattered light.
+        gl.useProgram(blurProgram);
+        gl.bindVertexArray(vao);
+        const flareBlurSpread = Math.max(2, flareW * 0.012);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbFlareBlur);
+        gl.viewport(0, 0, flareW, flareH);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, texFlareThresh);
+        gl.uniform1i(blurSrc, 0);
+        gl.uniform2f(blurDir, flareBlurSpread / flareW, 0);
+        gl.uniform1i(blurFlipY, 1);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbFlareThresh);
+        gl.bindTexture(gl.TEXTURE_2D, texFlareBlur);
+        gl.uniform1i(blurSrc, 0);
+        gl.uniform2f(blurDir, 0, flareBlurSpread / flareH);
+        gl.uniform1i(blurFlipY, 1);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+        // Pass 3: Ghosts + chromatic halo ring + anamorphic streaks
         gl.useProgram(flareGhostProgram);
         gl.bindFramebuffer(gl.FRAMEBUFFER, fbFlareGhost);
         gl.viewport(0, 0, flareW, flareH);
@@ -520,9 +550,11 @@ export function createEditorGL(
         gl.uniform1f(fgChromaShift, fx.flareChroma);
         gl.uniform1f(fgStreakAmount, fx.flareStreak);
         gl.uniform1f(fgAngle, fx.flareAngle);
+        gl.uniform1f(fgAspect, outH === 0 ? 1 : outW / outH);
+        gl.uniform1f(fgHaloWidth, 0.33);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
-        // Pass 3: Composite flare onto the scene
+        // Pass 4: Composite flare onto the scene
         gl.useProgram(flareCompositeProgram);
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.viewport(0, 0, outW, outH);
@@ -559,13 +591,17 @@ export function createEditorGL(
       if (texA) gl.deleteTexture(texA);
       if (texB) gl.deleteTexture(texB);
       if (texC) gl.deleteTexture(texC);
+      if (texHalo) gl.deleteTexture(texHalo);
       if (texFlareThresh) gl.deleteTexture(texFlareThresh);
+      if (texFlareBlur) gl.deleteTexture(texFlareBlur);
       if (texFlareGhost) gl.deleteTexture(texFlareGhost);
       if (texMainCapture) gl.deleteTexture(texMainCapture);
       gl.deleteFramebuffer(fbA);
       gl.deleteFramebuffer(fbB);
       gl.deleteFramebuffer(fbC);
+      gl.deleteFramebuffer(fbHalo);
       gl.deleteFramebuffer(fbFlareThresh);
+      gl.deleteFramebuffer(fbFlareBlur);
       gl.deleteFramebuffer(fbFlareGhost);
       gl.deleteFramebuffer(fbMainCapture);
       gl.deleteVertexArray(vao);

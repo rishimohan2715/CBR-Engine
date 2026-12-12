@@ -63,9 +63,13 @@ uniform sampler2D u_src;
 uniform float u_threshold;
 void main() {
   vec3 c = texture(u_src, vec2(v_uv.x, 1.0 - v_uv.y)).rgb;
-  float l = dot(c, vec3(0.299, 0.587, 0.114));
-  float mask = smoothstep(u_threshold, u_threshold + 0.15, l);
-  outColor = vec4(c * mask, 1.0);
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  // Keep only the energy above the knee, squared. A linear mask makes every
+  // bright region contribute equally and flattens into one solid blob; the
+  // square keeps specular highlights dominant, which is what actually throws
+  // internal reflections in a real lens.
+  float excess = max(l - u_threshold, 0.0) / max(1.0 - u_threshold, 0.001);
+  outColor = vec4(c * excess * excess, 1.0);
 }
 `;
 
@@ -80,43 +84,93 @@ uniform float u_ghostDispersal;
 uniform float u_chromaShift;
 uniform float u_streakAmount;
 uniform float u_flareAngle;
+uniform float u_aspect;     // width/height, so radial math stays circular
+uniform float u_haloWidth;  // radius of the chromatic halo ring
 
-vec3 sampleChroma(sampler2D tex, vec2 uv, float shift) {
-  uv = vec2(clamp(uv.x, 0.0, 1.0), 1.0 - clamp(uv.y, 0.0, 1.0));
-  float r = texture(tex, uv + vec2(shift, 0.0)).r;
-  float g = texture(tex, uv).g;
-  float b = texture(tex, uv - vec2(shift, 0.0)).b;
-  return vec3(r, g, b);
+const vec2 CENTER = vec2(0.5);
+
+/**
+ * Reads the blurred highlight mask. Returns black outside the frame: clamping
+ * to the edge instead would stretch one border pixel into a bar across the
+ * whole side, which is the single most artificial-looking flare artifact.
+ */
+vec3 tap(vec2 uv) {
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return vec3(0.0);
+  return texture(u_src, vec2(uv.x, 1.0 - uv.y)).rgb;
+}
+
+/**
+ * Lens dispersion is radial, not horizontal: each wavelength focuses at a
+ * slightly different distance along the optical axis, so red and blue land on
+ * different radii from the center. Sampling each channel at its own radius is
+ * what gives real ghosts their colored fringes.
+ */
+vec3 tapDispersed(vec2 uv, float amount) {
+  vec2 dir = uv - CENTER;
+  return vec3(
+    tap(CENTER + dir * (1.0 + amount)).r,
+    tap(uv).g,
+    tap(CENTER + dir * (1.0 - amount)).b
+  );
 }
 
 void main() {
-  vec2 center = vec2(0.5);
-  vec2 ghostVec = (center - v_uv) * u_ghostDispersal;
+  vec2 asp = vec2(u_aspect, 1.0);
+  float maxR = length(asp * 0.5);
+  vec2 ghostVec = (CENTER - v_uv) * u_ghostDispersal;
   vec3 result = vec3(0.0);
 
-  for (int i = 0; i < 8; i++) {
-    if (i >= u_ghostCount) break;
-    vec2 offset = clamp(v_uv + ghostVec * float(i), 0.0, 1.0);
-    float d = distance(offset, center);
-    float weight = 1.0 - smoothstep(0.0, 0.75, d);
-    weight *= pow(1.0 - float(i) / float(u_ghostCount), 0.5);
-    result += sampleChroma(u_src, offset, u_chromaShift * 0.008 * float(i + 1)) * weight;
+  // Blurring the highlight mask spreads a small bright disk over a wide area,
+  // which costs most of its peak intensity. This restores it so the ghosts are
+  // actually visible without having to over-drive the composite.
+  const float BLUR_GAIN = 4.0;
+
+  // --- Ghosts: successive internal reflections down the optical axis ---
+  for (int i = 1; i <= 8; i++) {
+    if (i > u_ghostCount) break;
+    float fi = float(i);
+    vec2 offset = v_uv + ghostVec * fi;
+
+    // Real internal reflections concentrate near the optical axis and fall off
+    // toward the frame edge.
+    float d = length((offset - CENTER) * asp) / maxR;
+    float weight = pow(clamp(1.0 - d, 0.0, 1.0), 3.0) * BLUR_GAIN;
+    // Higher reflection orders are dimmer.
+    weight *= 1.0 / (1.0 + fi * 0.25);
+
+    // Alternate ghosts sit on opposite sides of focus, so their fringes invert.
+    float flip = mod(fi, 2.0) < 0.5 ? 1.0 : -1.0;
+    result += tapDispersed(offset, u_chromaShift * 0.035 * fi * flip) * weight;
   }
 
-  // Anamorphic streak, rotated in screen space by the user-selected angle.
+  // --- Halo: the wide chromatic ring thrown by the front element ---
+  if (u_haloWidth > 0.0) {
+    vec2 haloVec = normalize(ghostVec + vec2(1e-6)) * u_haloWidth;
+    vec2 huv = v_uv + haloVec;
+    float d = length((huv - CENTER) * asp) / maxR;
+    float weight = pow(clamp(1.0 - d, 0.0, 1.0), 2.5);
+    result += tapDispersed(huv, u_chromaShift * 0.08) * weight * BLUR_GAIN * 0.5;
+  }
+
+  // --- Anamorphic streak ---
   if (u_streakAmount > 0.0) {
     vec3 streak = vec3(0.0);
     float total = 0.0;
-    vec2 axis = vec2(cos(u_flareAngle), sin(u_flareAngle));
-    for (int i = -6; i <= 6; i++) {
-      float w = exp(-0.15 * float(i * i));
-      vec2 p = clamp(v_uv + axis * float(i) * 0.025, 0.0, 1.0);
-      vec2 suv = vec2(p.x, 1.0 - p.y);
-      streak += texture(u_src, suv).rgb * w;
+    vec2 axis = vec2(cos(u_flareAngle), sin(u_flareAngle)) / asp;
+    // Wide, slowly-decaying tail along one axis only — an anamorphic element
+    // squeezes the aperture in one direction, so the streak reaches several
+    // times further than the highlight is tall.
+    for (int i = -20; i <= 20; i++) {
+      float fi = float(i);
+      float w = exp(-0.006 * fi * fi);
+      streak += tap(v_uv + axis * fi * 0.022) * w;
       total += w;
     }
     streak /= total;
-    result += streak * u_streakAmount * 0.6;
+    // Anamorphic streaks skew cool — the coating reflects blue more strongly.
+    streak *= vec3(0.75, 0.9, 1.25);
+    float d = length((v_uv - CENTER) * asp) / maxR;
+    result += streak * u_streakAmount * BLUR_GAIN * pow(clamp(1.0 - d, 0.0, 1.0), 1.5);
   }
 
   outColor = vec4(result, 1.0);
@@ -135,7 +189,11 @@ void main() {
   vec2 fboUv = vec2(v_uv.x, 1.0 - v_uv.y);
   vec3 scene = texture(u_scene, fboUv).rgb;
   vec3 flare = texture(u_flare, fboUv).rgb;
-  outColor = vec4(scene + flare * u_intensity, 1.0);
+  // Light adds, so the flare is additive — but a raw sum flat-clips to white
+  // and reads as pasted-on. Compress only the overshoot above 1.0 so the
+  // flare blooms and keeps its hue instead of turning into a white patch.
+  vec3 sum = scene + flare * u_intensity;
+  outColor = vec4(sum / (1.0 + max(vec3(0.0), sum - 1.0)), 1.0);
 }
 `;
 
