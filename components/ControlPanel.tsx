@@ -145,7 +145,7 @@ export default function ControlPanel({ onCopilotChat }: Props) {
 
   return (
     <div className="rounded-2xl border border-edge bg-panel/60 p-3 sm:p-5">
-      <div className="flex snap-x snap-mandatory gap-1 overflow-x-auto touch-pan-x rounded-lg bg-black/30 p-1 scroll-slim">
+      <div className="mobile-control-tabs flex snap-x snap-mandatory gap-1 overflow-x-auto touch-pan-x rounded-lg bg-black/30 p-1 scroll-slim">
         {TABS.map(({ id, label }) => (
           <button
             key={id}

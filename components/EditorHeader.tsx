@@ -38,7 +38,7 @@ export default function EditorHeader() {
               RAW &middot; Live &middot; AI
             </span>
           </div>
-          <p className="mt-2 max-w-2xl text-xs leading-relaxed text-gray-400 sm:mt-2.5 sm:text-sm">
+          <p className={`${phase === "ready" ? "hidden sm:block " : ""}mt-2 max-w-2xl text-xs leading-relaxed text-gray-400 sm:mt-2.5 sm:text-sm`}>
             A live color-grading studio for RAW photos. Drag sliders and color
             wheels or just{" "}
             <span className="text-gray-200">describe the look you want</span>{" "}

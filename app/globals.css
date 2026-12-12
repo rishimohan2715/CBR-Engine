@@ -27,6 +27,117 @@ html {
   max-height: min(85svh, 900px);
 }
 
+/* In the active phone editor, keep the photo pinned above a separately
+   scrollable adjustment pane instead of stacking settings below the page. */
+@media (max-width: 639px) {
+  .mobile-editor-shell {
+    box-sizing: border-box;
+    display: flex;
+    height: 100vh;
+    height: 100dvh;
+    max-height: 100vh;
+    max-height: 100dvh;
+    flex-direction: column;
+    overflow: hidden;
+    padding: max(8px, env(safe-area-inset-top)) 10px max(8px, env(safe-area-inset-bottom));
+  }
+
+  .mobile-editor-shell > header {
+    flex: none;
+    margin-bottom: 8px;
+  }
+
+  .mobile-editor-layout {
+    display: grid;
+    grid-template-rows: minmax(0, 40vh) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 40dvh) minmax(0, 1fr);
+    flex: 1;
+    gap: 8px;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .mobile-preview-column {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .mobile-preview-column > * + * {
+    margin-top: 0 !important;
+  }
+
+  .mobile-preview-column .preview-upload-card {
+    flex: none;
+    padding: 7px 9px;
+  }
+
+  .mobile-preview-column .preview-image-card {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+    padding: 8px;
+  }
+
+  .mobile-preview-content {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    gap: 4px;
+    margin-top: 6px;
+  }
+
+  .mobile-preview-stage {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+    overflow: hidden;
+    background: #050608;
+  }
+
+  .mobile-preview-stage > div {
+    width: 100%;
+    height: 100%;
+  }
+
+  .mobile-preview-stage .editor-photo-canvas {
+    max-width: 100%;
+    max-height: 100%;
+  }
+
+  .mobile-preview-instructions,
+  .mobile-preview-extras,
+  .mobile-editor-shell > footer {
+    display: none !important;
+  }
+
+  .mobile-editor-controls {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
+    scrollbar-width: thin;
+  }
+
+  .mobile-control-tabs {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    backdrop-filter: blur(12px);
+  }
+
+  .mobile-editor-controls > * + * {
+    margin-top: 8px !important;
+  }
+}
+
 @media (max-width: 640px) {
   .editor-photo-canvas {
     max-height: min(68vh, 640px);

@@ -80,14 +80,14 @@ export default function Home() {
     <>
       <main
         ref={editorSectionRef}
-        className="mx-auto max-w-[1500px] px-3 py-5 sm:px-5 sm:py-10 lg:py-14"
+        className={`mx-auto max-w-[1500px] px-3 py-5 sm:px-5 sm:py-10 lg:py-14 ${phase === "ready" ? "mobile-editor-shell" : ""}`}
       >
         <EditorHeader />
 
-        <div className="grid gap-6 lg:grid-cols-[1.8fr_0.9fr]">
-          <PreviewColumn editorRef={editorRef} onFile={handleFile} />
+        <div className={`grid gap-6 lg:grid-cols-[1.8fr_0.9fr] ${phase === "ready" ? "mobile-editor-layout" : ""}`}>
+          <PreviewColumn editorRef={editorRef} onFile={handleFile} mobileWorkspace={phase === "ready"} />
 
-          <section className="space-y-6">
+          <section className={`space-y-6 ${phase === "ready" ? "mobile-editor-controls" : ""}`}>
             <ControlPanel onCopilotChat={handleCopilotChat} />
 
             {error && (

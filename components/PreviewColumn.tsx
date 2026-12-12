@@ -16,9 +16,10 @@ import { composeMask } from "@/lib/masking/compose";
 interface Props {
   editorRef: RefObject<EditorCanvasHandle | null>;
   onFile: (file: File) => void;
+  mobileWorkspace?: boolean;
 }
 
-export default function PreviewColumn({ editorRef, onFile }: Props) {
+export default function PreviewColumn({ editorRef, onFile, mobileWorkspace = false }: Props) {
   const phase = useEditorStore((s) => s.phase);
   const ingestion = useEditorStore((s) => s.ingestion);
   const stats = useEditorStore((s) => s.stats);
@@ -66,8 +67,8 @@ export default function PreviewColumn({ editorRef, onFile }: Props) {
   }, [ingestion]);
 
   return (
-    <section className="space-y-6 lg:sticky lg:top-6 lg:self-start">
-      <div className="rounded-2xl border border-edge bg-panel/60 p-3 sm:p-5">
+    <section className={`preview-column space-y-6 lg:sticky lg:top-6 lg:self-start ${mobileWorkspace ? "mobile-preview-column" : ""}`}>
+      <div className="preview-upload-card rounded-2xl border border-edge bg-panel/60 p-3 sm:p-5">
         {!ingestion ? (
           <>
             <SectionTitle step="A" title="Ingest" />
@@ -101,13 +102,13 @@ export default function PreviewColumn({ editorRef, onFile }: Props) {
       </div>
 
       {ingestion && (
-        <div className="rounded-2xl border border-edge bg-panel/60 p-3 sm:p-5">
+        <div className="preview-image-card rounded-2xl border border-edge bg-panel/60 p-3 sm:p-5">
           <SectionTitle
             step="Live"
             title={cropMode ? "Editor preview — cropping" : "Editor preview"}
           />
-          <div className="mt-4 space-y-4">
-            <div className="relative">
+          <div className="mobile-preview-content mt-4 space-y-4">
+            <div className="mobile-preview-stage relative">
               <EditorCanvas
                 ref={editorRef}
                 preview={ingestion.preview}
@@ -148,18 +149,20 @@ export default function PreviewColumn({ editorRef, onFile }: Props) {
               )}
             </div>
             {!cropMode && (
-              <p className="text-center text-[11px] text-gray-600">
+              <p className="mobile-preview-instructions text-center text-[11px] text-gray-600">
                 Press and hold the image to see the original.
               </p>
             )}
-            <ScopeView getCanvas={getCanvas} tick={develop} />
-            <MetadataPanel metadata={ingestion.metadata} />
+            <div className="mobile-preview-extras space-y-4">
+              <ScopeView getCanvas={getCanvas} tick={develop} />
+              <MetadataPanel metadata={ingestion.metadata} />
+            </div>
           </div>
         </div>
       )}
 
       {stats && (
-        <div className="rounded-2xl border border-edge bg-panel/60 p-3 sm:p-5">
+        <div className="mobile-preview-extras rounded-2xl border border-edge bg-panel/60 p-3 sm:p-5">
           <SectionTitle step="B" title="Luminance histogram (64×64 matrix)" />
           <div className="mt-4">
             <HistogramView stats={stats} />
