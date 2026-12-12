@@ -91,7 +91,7 @@ const MAIN_UNIFORMS = [
   "u_hslRed", "u_hslOrange", "u_hslYellow", "u_hslGreen", "u_hslAqua",
   "u_hslBlue", "u_hslPurple", "u_hslMagenta", "u_hslMixerActive",
   "u_bloom", "u_vignette", "u_grain", "u_grainSize", "u_grainRoughness",
-  "u_halation", "u_halationTint", "u_halo",
+  "u_halation", "u_halationTint", "u_halo", "u_haloFlipY",
   "u_mask", "u_maskActive", "u_maskExposure", "u_maskTemp", "u_maskSat",
   "u_maskContrast", "u_maskStrength", "u_maskOverlay", "u_maskOverlayColor",
 ] as const;
@@ -470,6 +470,7 @@ export function createEditorGL(
       gl.activeTexture(gl.TEXTURE6);
       gl.bindTexture(gl.TEXTURE_2D, needHalo ? texHalo : imageTexture);
       gl.uniform1i(mu("u_halo"), 6);
+      gl.uniform1i(mu("u_haloFlipY"), needHalo ? 1 : 0);
 
       const mask = frame.mask;
       const local = frame.localAdjustment;

@@ -120,6 +120,13 @@ void main() {
   vec2 ghostVec = (CENTER - v_uv) * u_ghostDispersal;
   vec3 result = vec3(0.0);
 
+  // Flare elements concentrate around the optical axis. Weighting only by
+  // where a sample was READ puts no limit on where it is WRITTEN, which lets
+  // ghost and halo energy pile up in a bright rim around the whole frame.
+  // This falls the contribution off by the output pixel's own radius too.
+  float dOut = length((v_uv - CENTER) * asp) / maxR;
+  float axisFalloff = pow(clamp(1.0 - dOut * 0.9, 0.0, 1.0), 2.0);
+
   // Blurring the highlight mask spreads a small bright disk over a wide area,
   // which costs most of its peak intensity. This restores it so the ghosts are
   // actually visible without having to over-drive the composite.
@@ -140,7 +147,7 @@ void main() {
 
     // Alternate ghosts sit on opposite sides of focus, so their fringes invert.
     float flip = mod(fi, 2.0) < 0.5 ? 1.0 : -1.0;
-    result += tapDispersed(offset, u_chromaShift * 0.035 * fi * flip) * weight;
+    result += tapDispersed(offset, u_chromaShift * 0.035 * fi * flip) * weight * axisFalloff;
   }
 
   // --- Halo: the wide chromatic ring thrown by the front element ---
@@ -149,7 +156,7 @@ void main() {
     vec2 huv = v_uv + haloVec;
     float d = length((huv - CENTER) * asp) / maxR;
     float weight = pow(clamp(1.0 - d, 0.0, 1.0), 2.5);
-    result += tapDispersed(huv, u_chromaShift * 0.08) * weight * BLUR_GAIN * 0.5;
+    result += tapDispersed(huv, u_chromaShift * 0.08) * weight * BLUR_GAIN * 0.5 * axisFalloff;
   }
 
   // --- Anamorphic streak ---
@@ -254,6 +261,7 @@ uniform float u_vignette, u_grain, u_grainSize, u_grainRoughness;
 uniform float u_halation;
 uniform vec3 u_halationTint;
 uniform sampler2D u_halo;
+uniform bool u_haloFlipY;
 uniform sampler2D u_mask;
 uniform bool u_maskActive;
 uniform float u_maskExposure, u_maskTemp, u_maskSat, u_maskContrast, u_maskStrength;
@@ -572,7 +580,11 @@ void main() {
   // Light bouncing off the film base creates a warm red/orange glow around
   // bright highlights — the signature look of real celluloid.
   if (u_halation > 0.0) {
-    vec3 halo = texture(u_halo, uv).rgb * u_wbGain * ev;
+    // The halo blur comes out of runBlurPass vertically flipped, exactly like
+    // u_blur/u_blurFine, so it needs the same compensation. Sampling it raw
+    // mirrors the glow to the opposite side of the frame from its highlight.
+    vec2 haloUv = u_haloFlipY ? vec2(uv.x, 1.0 - uv.y) : uv;
+    vec3 halo = texture(u_halo, haloUv).rgb * u_wbGain * ev;
     float haloL = luma(halo);
     float knee = smoothstep(0.08, 0.5, haloL);
     vec3 glow = clamp(u_halationTint * haloL * knee * 2.8 * u_halation, 0.0, 1.0);
