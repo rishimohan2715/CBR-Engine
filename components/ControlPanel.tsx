@@ -295,6 +295,24 @@ export default function ControlPanel({ onCopilotChat }: Props) {
                 onCommit={(v) => commitEffects({ ...effects, bleachAmount: v })}
               />
               <ToneSlider
+                label="Corner Softness"
+                value={effects.cornerSoftness}
+                min={0}
+                max={100}
+                disabled={!hasImage}
+                onChange={(v) => liveEffects({ ...effects, cornerSoftness: v })}
+                onCommit={(v) => commitEffects({ ...effects, cornerSoftness: v })}
+              />
+              <ToneSlider
+                label="Dust &amp; Scratches"
+                value={effects.dustAmount}
+                min={0}
+                max={100}
+                disabled={!hasImage}
+                onChange={(v) => liveEffects({ ...effects, dustAmount: v })}
+                onCommit={(v) => commitEffects({ ...effects, dustAmount: v })}
+              />
+              <ToneSlider
                 label="Light Leak"
                 value={effects.leakAmount}
                 min={0}

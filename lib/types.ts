@@ -249,6 +249,10 @@ export interface EffectSettings {
   leakHue: number;
   /** Bleach bypass: retained silver over the dye image, 0 .. 100. */
   bleachAmount: number;
+  /** Field curvature: corner softness from a simple lens, 0 .. 100. */
+  cornerSoftness: number;
+  /** Dust specks and transport scratches on the negative, 0 .. 100. */
+  dustAmount: number;
 }
 
 /** A single stop in a user-authored gradient map, position 0..1 + sRGB color. */

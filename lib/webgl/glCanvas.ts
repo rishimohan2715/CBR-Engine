@@ -91,15 +91,29 @@ const MAIN_UNIFORMS = [
   "u_hslRed", "u_hslOrange", "u_hslYellow", "u_hslGreen", "u_hslAqua",
   "u_hslBlue", "u_hslPurple", "u_hslMagenta", "u_hslMixerActive",
   "u_bloom", "u_vignette", "u_grain", "u_grainSize", "u_grainRoughness",
-  "u_halation", "u_halationTint", "u_halo", "u_haloFlipY",
+  "u_halation", "u_halationTint", "u_halo", "u_bloomTex", "u_glowFlipY",
   "u_ca", "u_leak", "u_leakAngle", "u_leakTint", "u_bleach",
+  "u_cornerSoft", "u_dust", "u_outAspect",
   "u_mask", "u_maskActive", "u_maskExposure", "u_maskTemp", "u_maskSat",
   "u_maskContrast", "u_maskStrength", "u_maskOverlay", "u_maskOverlayColor",
 ] as const;
 
-const BROAD_SPREAD = 5.0; // large-radius blur: clarity / dehaze / bloom
+const BROAD_SPREAD = 5.0; // large-radius blur: clarity / dehaze
 const FINE_SPREAD = 1.5; // small-radius blur: texture / noise reduction
-const HALO_SPREAD_FRACTION = 0.04; // halation blur radius as a fraction of image width
+
+// Glow (bloom + halation) blurs run in their own small buffer. Two reasons:
+// a radius expressed as a FRACTION of the image is resolution-independent, so
+// the glow a user grades on a preview survives into a full-size export; and a
+// wide blur carries no high-frequency detail, so computing it at full camera
+// resolution costs a lot of memory and bandwidth for no visible gain.
+// The buffer is deliberately small: the 9-tap kernel reaches four steps out,
+// so a wide radius means a large step, and a large step on a high-resolution
+// source combs over small highlights instead of blurring them. Downsampling
+// first keeps the step within a texel or two of the buffer, which is what
+// makes the result a smooth glow rather than a sparse sample.
+const GLOW_MAX_DIM = 256;
+const BLOOM_SPREAD_FRACTION = 0.016; // Pro-Mist diffusion: tighter
+const HALO_SPREAD_FRACTION = 0.05; // film halation: wider
 
 const FULL_FRAME: CropState = { x: 0, y: 0, w: 1, h: 1, angle: 0 };
 
@@ -217,11 +231,16 @@ export function createEditorGL(
   const fbA = gl.createFramebuffer();
   const fbB = gl.createFramebuffer();
   const fbC = gl.createFramebuffer();
-  const fbHalo = gl.createFramebuffer();
+  const fbGlowScratch = gl.createFramebuffer();
+  const fbGlowHalo = gl.createFramebuffer();
+  const fbGlowBloom = gl.createFramebuffer();
   let texA: WebGLTexture | null = null;
   let texB: WebGLTexture | null = null;
   let texC: WebGLTexture | null = null;
-  let texHalo: WebGLTexture | null = null;
+  let texGlowScratch: WebGLTexture | null = null;
+  let texGlowHalo: WebGLTexture | null = null;
+  let texGlowBloom: WebGLTexture | null = null;
+  let glowW = 1, glowH = 1;
   let blurW = 0;
   let blurH = 0;
 
@@ -268,26 +287,85 @@ export function createEditorGL(
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   };
 
+  const allocGlowTargets = () => {
+    for (const t of [texGlowScratch, texGlowHalo, texGlowBloom]) if (t) gl.deleteTexture(t);
+    const glowScale = Math.min(1, GLOW_MAX_DIM / Math.max(srcWidth, srcHeight));
+    glowW = Math.max(1, Math.round(srcWidth * glowScale));
+    glowH = Math.max(1, Math.round(srcHeight * glowScale));
+    texGlowScratch = makeColorTexture(gl, glowW, glowH);
+    texGlowHalo = makeColorTexture(gl, glowW, glowH);
+    texGlowBloom = makeColorTexture(gl, glowW, glowH);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbGlowScratch);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texGlowScratch, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbGlowHalo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texGlowHalo, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbGlowBloom);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texGlowBloom, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  };
+
   const allocBlurTargets = () => {
-    for (const t of [texA, texB, texC, texHalo]) if (t) gl.deleteTexture(t);
+    for (const t of [texA, texB, texC]) if (t) gl.deleteTexture(t);
     // Effect intermediates are bounded on high-MP cameras and mobile GPUs;
-    // the source, final canvas, flare capture, and dedicated halation target
-    // retain full output resolution.
+    // the source, final canvas, and flare capture retain full resolution.
     const effectScale = Math.min(1, 2048 / Math.max(srcWidth, srcHeight));
     blurW = Math.max(1, Math.round(srcWidth * effectScale));
     blurH = Math.max(1, Math.round(srcHeight * effectScale));
     texA = makeColorTexture(gl, blurW, blurH);
     texB = makeColorTexture(gl, blurW, blurH);
     texC = makeColorTexture(gl, blurW, blurH);
-    texHalo = makeColorTexture(gl, srcWidth, srcHeight);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbA);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texA, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbB);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texB, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbC);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texC, 0);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbHalo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texHalo, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+    allocGlowTargets();
+
+    // Flare targets are NOT allocated here: they include a full-resolution
+    // scene capture, and flare is off by default. They are created the first
+    // time the effect is actually switched on. Release any from a previous
+    // image and force that path to rebuild them at the new size.
+    for (const t of [texFlareThresh, texFlareBlur, texFlareGhost, texMainCapture]) {
+      if (t) gl.deleteTexture(t);
+    }
+    texFlareThresh = texFlareBlur = texFlareGhost = texMainCapture = null;
+    flareOutW = 0;
+    flareOutH = 0;
+  };
+
+  /**
+   * Separable Gaussian into the small glow buffer. `reach` is how far the glow
+   * carries, as a share of image WIDTH — expressed as a fraction rather than a
+   * pixel count so the glow a user grades on a preview is the same glow they
+   * get in a full-resolution export. The kernel reaches four steps out, hence
+   * the divide.
+   */
+  const runGlowBlur = (reach: number, destFb: WebGLFramebuffer | null) => {
+    const step = reach / 4;
+    gl.useProgram(blurProgram);
+    gl.bindVertexArray(vao);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbGlowScratch);
+    gl.viewport(0, 0, glowW, glowH);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, imageTexture);
+    gl.uniform1i(blurSrc, 0);
+    gl.uniform2f(blurDir, step, 0);
+    gl.uniform1i(blurFlipY, 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, destFb);
+    gl.viewport(0, 0, glowW, glowH);
+    gl.bindTexture(gl.TEXTURE_2D, texGlowScratch);
+    gl.uniform1i(blurSrc, 0);
+    // Same pixel distance vertically as horizontally, so the glow stays round.
+    gl.uniform2f(blurDir, 0, (step * glowW) / glowH);
+    gl.uniform1i(blurFlipY, 1);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   };
 
@@ -311,7 +389,7 @@ export function createEditorGL(
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, destFb);
-    gl.viewport(0, 0, destFb === fbHalo ? srcWidth : blurW, destFb === fbHalo ? srcHeight : blurH);
+    gl.viewport(0, 0, blurW, blurH);
     gl.bindTexture(gl.TEXTURE_2D, texA);
     gl.uniform1i(blurSrc, 0);
     gl.uniform2f(blurDir, 0, spread / srcHeight);
@@ -350,15 +428,19 @@ export function createEditorGL(
       const u = settingsToUniforms(frame.settings);
       const fx = effectsToUniforms(frame.effects ?? DEFAULT_EFFECTS);
       const crop = frame.crop ?? FULL_FRAME;
-      // Broad blur feeds clarity/dehaze/bloom; fine blur feeds texture + NR.
-      const needBroad = u.needsBroadBlur || fx.bloom > 0;
+      // Broad blur feeds clarity/dehaze; fine blur feeds texture + NR.
+      // Bloom and halation use the small glow chain instead, so turning them
+      // on no longer forces a full-resolution blur.
+      const needBroad = u.needsBroadBlur;
       const needFine = u.needsFineBlur;
       const needHalo = fx.halation > 0;
+      const needBloom = fx.bloom > 0;
       const needFlare = fx.flareIntensity > 0;
 
       if (needBroad) runBlurPass(BROAD_SPREAD, fbB);
       if (needFine) runBlurPass(FINE_SPREAD, fbC);
-      if (needHalo) runBlurPass(Math.max(2, srcWidth * HALO_SPREAD_FRACTION), fbHalo);
+      if (needHalo) runGlowBlur(HALO_SPREAD_FRACTION, fbGlowHalo);
+      if (needBloom) runGlowBlur(BLOOM_SPREAD_FRACTION, fbGlowBloom);
 
       const quarterTurn = ((Math.round((crop.rotation ?? 0) / 90) % 4) + 4) % 4;
       const swapsDimensions = quarterTurn % 2 === 1;
@@ -469,14 +551,21 @@ export function createEditorGL(
       gl.uniform1f(mu("u_halation"), fx.halation);
       gl.uniform3fv(mu("u_halationTint"), fx.halationTint);
       gl.activeTexture(gl.TEXTURE6);
-      gl.bindTexture(gl.TEXTURE_2D, needHalo ? texHalo : imageTexture);
+      gl.bindTexture(gl.TEXTURE_2D, needHalo ? texGlowHalo : imageTexture);
       gl.uniform1i(mu("u_halo"), 6);
-      gl.uniform1i(mu("u_haloFlipY"), needHalo ? 1 : 0);
+      gl.activeTexture(gl.TEXTURE7);
+      gl.bindTexture(gl.TEXTURE_2D, needBloom ? texGlowBloom : imageTexture);
+      gl.uniform1i(mu("u_bloomTex"), 7);
+      // Both glow textures come out of the same chain, so they share one flip.
+      gl.uniform1i(mu("u_glowFlipY"), needHalo || needBloom ? 1 : 0);
+      gl.uniform1f(mu("u_outAspect"), outH === 0 ? 1 : outW / outH);
       gl.uniform1f(mu("u_ca"), fx.ca);
       gl.uniform1f(mu("u_leak"), fx.leak);
       gl.uniform1f(mu("u_leakAngle"), fx.leakAngle);
       gl.uniform3fv(mu("u_leakTint"), fx.leakTint);
       gl.uniform1f(mu("u_bleach"), fx.bleach);
+      gl.uniform1f(mu("u_cornerSoft"), fx.cornerSoft);
+      gl.uniform1f(mu("u_dust"), fx.dust);
 
       const mask = frame.mask;
       const local = frame.localAdjustment;
@@ -598,7 +687,9 @@ export function createEditorGL(
       if (texA) gl.deleteTexture(texA);
       if (texB) gl.deleteTexture(texB);
       if (texC) gl.deleteTexture(texC);
-      if (texHalo) gl.deleteTexture(texHalo);
+      if (texGlowScratch) gl.deleteTexture(texGlowScratch);
+      if (texGlowHalo) gl.deleteTexture(texGlowHalo);
+      if (texGlowBloom) gl.deleteTexture(texGlowBloom);
       if (texFlareThresh) gl.deleteTexture(texFlareThresh);
       if (texFlareBlur) gl.deleteTexture(texFlareBlur);
       if (texFlareGhost) gl.deleteTexture(texFlareGhost);
@@ -606,7 +697,9 @@ export function createEditorGL(
       gl.deleteFramebuffer(fbA);
       gl.deleteFramebuffer(fbB);
       gl.deleteFramebuffer(fbC);
-      gl.deleteFramebuffer(fbHalo);
+      gl.deleteFramebuffer(fbGlowScratch);
+      gl.deleteFramebuffer(fbGlowHalo);
+      gl.deleteFramebuffer(fbGlowBloom);
       gl.deleteFramebuffer(fbFlareThresh);
       gl.deleteFramebuffer(fbFlareBlur);
       gl.deleteFramebuffer(fbFlareGhost);

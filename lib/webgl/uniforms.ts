@@ -67,6 +67,8 @@ export interface EffectUniformPack {
   leakAngle: number;
   leakTint: [number, number, number];
   bleach: number;
+  cornerSoft: number;
+  dust: number;
 }
 
 export function clamp(value: number, min: number, max: number): number {
@@ -241,6 +243,8 @@ export function effectsToUniforms(effects: EffectSettings): EffectUniformPack {
     leakAngle: (clamp(effects.leakAngle, -180, 180) * Math.PI) / 180,
     leakTint: hueToRgb(effects.leakHue),
     bleach: toUnit(effects.bleachAmount, 0, 100),
+    cornerSoft: toUnit(effects.cornerSoftness, 0, 100),
+    dust: toUnit(effects.dustAmount, 0, 100),
   };
 }
 

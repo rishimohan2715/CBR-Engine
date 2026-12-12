@@ -24,17 +24,20 @@ export default function EditorHeader() {
   return (
     <header className="mb-6 sm:mb-10">
       <div className="flex flex-wrap items-start gap-3 sm:flex-nowrap sm:gap-4">
-        <div className="relative mt-0.5 flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-neon/25 bg-gradient-to-br from-neon/15 to-transparent shadow-[0_0_30px_-8px_rgba(245,158,11,0.6)]">
-          <span className="pointer-events-none absolute inset-0 rounded-2xl ring-1 ring-inset ring-white/5" />
-          <Logo size={28} />
+        <div className="relative mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-neon/25 bg-gradient-to-br from-neon/15 to-transparent shadow-[0_0_30px_-8px_rgba(245,158,11,0.6)] sm:h-12 sm:w-12 sm:rounded-2xl">
+          <span className="pointer-events-none absolute inset-0 rounded-xl ring-1 ring-inset ring-white/5 sm:rounded-2xl" />
+          <Logo size={20} className="sm:hidden" />
+          <Logo size={28} className="hidden sm:block" />
         </div>
 
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <h1 className="bg-gradient-to-r from-white via-white to-amber-200/80 bg-clip-text text-3xl font-semibold tracking-tight text-transparent sm:text-[2.25rem] sm:leading-none">
+            <h1 className="whitespace-nowrap bg-gradient-to-r from-white via-white to-amber-200/80 bg-clip-text pr-2 text-lg font-semibold tracking-tight text-transparent sm:pr-0 sm:text-[2.25rem] sm:leading-none">
               CBR Engine
             </h1>
-            <span className="rounded-full border border-neon/30 bg-neon/10 px-2 py-0.5 font-mono text-[10px] uppercase tracking-widest text-neon">
+            {/* Decorative, and at phone widths it wraps to three lines and
+                pushes the photo off screen — so it is desktop-only. */}
+            <span className="hidden rounded-full border border-neon/30 bg-neon/10 px-2 py-0.5 font-mono text-[10px] uppercase tracking-widest text-neon sm:inline-flex">
               RAW &middot; Live &middot; AI
             </span>
           </div>

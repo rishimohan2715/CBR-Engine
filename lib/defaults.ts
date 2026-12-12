@@ -87,6 +87,8 @@ export const DEFAULT_EFFECTS: EffectSettings = {
   leakAngle: 0,
   leakHue: 25,
   bleachAmount: 0,
+  cornerSoftness: 0,
+  dustAmount: 0,
 };
 
 /** Starting point for a freshly-created custom gradient (indigo -> amber). */

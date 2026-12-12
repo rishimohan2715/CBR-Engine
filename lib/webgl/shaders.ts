@@ -261,7 +261,11 @@ uniform float u_vignette, u_grain, u_grainSize, u_grainRoughness;
 uniform float u_halation;
 uniform vec3 u_halationTint;
 uniform sampler2D u_halo;
-uniform bool u_haloFlipY;
+uniform sampler2D u_bloomTex;
+uniform bool u_glowFlipY;
+uniform float u_outAspect;
+uniform float u_cornerSoft;
+uniform float u_dust;
 uniform float u_ca;
 uniform float u_leak;
 uniform float u_leakAngle;
@@ -360,6 +364,29 @@ void main() {
     );
   } else {
     color = texture(u_image, uv).rgb;
+  }
+
+  // Field curvature: a simple lens cannot hold the whole frame on the film
+  // plane at once, so the centre stays sharp while the corners smear. Applied
+  // here, at the source, because the lens softens the image before the film
+  // records it. The radius is a fraction of the frame, so it survives export.
+  if (u_cornerSoft > 0.0) {
+    vec2 dC = (uv - 0.5) * vec2(u_srcAspect, 1.0);
+    float rNorm = length(dC) / length(vec2(u_srcAspect, 1.0) * 0.5);
+    float amt = smoothstep(0.30, 1.0, rNorm) * u_cornerSoft;
+    if (amt > 0.001) {
+      float rad = 0.014 * amt;
+      // Two interleaved radii plus the centre tap: a single ring at one radius
+      // samples a thin circle rather than a disc, which combs periodic detail
+      // instead of softening it.
+      vec3 soft = color;
+      for (int i = 0; i < 8; i++) {
+        float a = float(i) * 0.7853981634;
+        float rr = (i % 2 == 0) ? rad : rad * 0.55;
+        soft += texture(u_image, uv + vec2(cos(a), sin(a) * u_srcAspect) * rr).rgb;
+      }
+      color = mix(color, soft / 9.0, amt);
+    }
   }
   // --- White balance, exposure (applied to source AND both blurs so the ---
   // high/low-frequency split below is clean rather than gain-mismatched) ---
@@ -591,8 +618,13 @@ void main() {
   // until its very top end. The softer knee lets midtones contribute, which
   // also produces the shadow lift a real Pro-Mist gives.
   if (u_bloom > 0.0) {
-    float knee = smoothstep(0.1, 0.55, luma(blurBroad));
-    vec3 glow = clamp(blurBroad * knee * u_bloom * 1.2, 0.0, 1.0);
+    // Reads the dedicated glow blur, whose radius is a fraction of the image
+    // rather than a fixed pixel count — so the diffusion a user grades on a
+    // preview is the same diffusion they get in a full-size export.
+    vec2 glowUv = u_glowFlipY ? vec2(uv.x, 1.0 - uv.y) : uv;
+    vec3 diffuse = texture(u_bloomTex, glowUv).rgb * u_wbGain * ev;
+    float knee = smoothstep(0.1, 0.55, luma(diffuse));
+    vec3 glow = clamp(diffuse * knee * u_bloom * 1.2, 0.0, 1.0);
     // Screen blend so the diffusion rolls off instead of clipping to white.
     color = 1.0 - (1.0 - color) * (1.0 - glow);
   }
@@ -604,7 +636,7 @@ void main() {
     // The halo blur comes out of runBlurPass vertically flipped, exactly like
     // u_blur/u_blurFine, so it needs the same compensation. Sampling it raw
     // mirrors the glow to the opposite side of the frame from its highlight.
-    vec2 haloUv = u_haloFlipY ? vec2(uv.x, 1.0 - uv.y) : uv;
+    vec2 haloUv = u_glowFlipY ? vec2(uv.x, 1.0 - uv.y) : uv;
     vec3 halo = texture(u_halo, haloUv).rgb * u_wbGain * ev;
     float haloL = luma(halo);
     float knee = smoothstep(0.08, 0.5, haloL);
@@ -688,6 +720,31 @@ void main() {
     float y = luma(color);
     float tonalResponse = smoothstep(0.015, 0.35, y) * (1.0 - smoothstep(0.68, 0.99, y));
     color += grain * u_grain * 0.32 * tonalResponse;
+  }
+
+  // --- Dust and scratches ---
+  // Physical damage on the negative, so it sits on top of the developed image
+  // rather than being exposed into it: specks left by dust on the scanner and
+  // hairline scratches dragged along the transport path. Both are keyed to the
+  // frame, and sized as a share of it rather than in pixels, so they stay the
+  // same apparent size at any export resolution.
+  if (u_dust > 0.0) {
+    vec2 dp = v_uv * vec2(u_outAspect, 1.0) * 230.0;
+    vec2 dcell = floor(dp);
+    float dh = hash(dcell);
+    float speck = (1.0 - smoothstep(0.10, 0.45, length(fract(dp) - 0.5)))
+                * step(0.9970, dh);
+    // Dust blocks light when printed and passes it when scanned, so specks
+    // come in both polarities.
+    float polarity = hash(dcell + vec2(3.7, 1.9)) > 0.4 ? 1.0 : -1.0;
+    color += speck * polarity * u_dust * 0.8;
+
+    float sCol = floor(v_uv.x * 430.0);
+    float band = (1.0 - smoothstep(0.0, 0.8, abs(fract(v_uv.x * 430.0) - 0.5) * 2.0))
+               * step(0.9955, hash(vec2(sCol, 11.0)));
+    // Scratches run with the transport, fading out along their length.
+    float along = 1.0 - smoothstep(0.05, 0.5, abs(v_uv.y - hash(vec2(sCol, 5.0))));
+    color += band * along * u_dust * 0.45;
   }
 
   // Local adjustments use the mask in source-image coordinates so crop and
