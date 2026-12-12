@@ -20,8 +20,17 @@ html {
 }
 
 .landing-page {
-  min-height: 100vh;
-  min-height: 100svh;
+  height: 100vh;
+  height: 100svh;
+  min-height: 0;
+}
+
+.landing-page > div.relative {
+  min-height: 0;
+}
+
+.landing-features article {
+  min-height: clamp(130px, 18svh, 190px);
 }
 
 @media (max-width: 639px) {
@@ -74,6 +83,10 @@ html {
     font-size: 11px;
     line-height: 1.3;
   }
+
+  .landing-features article {
+    min-height: 0;
+  }
 }
 
 /* Photo frame: preserve the image's source ratio while keeping the whole frame
@@ -90,6 +103,12 @@ html {
   .mobile-editor-shell {
     box-sizing: border-box;
     display: flex;
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    width: 100%;
+    max-width: none;
+    margin: 0;
     height: 100vh;
     height: 100dvh;
     max-height: 100vh;
