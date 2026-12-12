@@ -10,10 +10,10 @@ const FEATURES = [
 
 function StudioGraphics() {
   return (
-    <div className="relative mx-auto flex h-[min(84vw,360px)] w-full max-w-[560px] items-center justify-center sm:h-[400px] lg:h-[460px]" aria-hidden="true">
-      <div className="hero-logo-glow absolute h-[min(78vw,340px)] w-[min(78vw,340px)] rounded-full bg-amber-400/20 blur-[90px] sm:h-[380px] sm:w-[380px]" />
-      <div className="hero-logo-spin relative h-[min(78vw,330px)] w-[min(78vw,330px)] text-amber-300 drop-shadow-[0_0_32px_rgba(251,191,36,.8)] sm:h-[360px] sm:w-[360px] lg:h-[min(38vw,460px)] lg:w-[min(38vw,460px)]">
-        <Logo size={460} className="h-full w-full" />
+    <div className="relative mx-auto flex h-[min(42vw,170px)] w-full max-w-[520px] items-center justify-center sm:h-[340px] lg:h-[390px]" aria-hidden="true">
+      <div className="hero-logo-glow absolute h-[min(38vw,150px)] w-[min(38vw,150px)] rounded-full bg-amber-400/20 blur-[58px] sm:h-[300px] sm:w-[300px]" />
+      <div className="hero-logo-spin relative h-[min(38vw,160px)] w-[min(38vw,160px)] text-amber-300 drop-shadow-[0_0_20px_rgba(251,191,36,.75)] sm:h-[300px] sm:w-[300px] lg:h-[min(27vw,330px)] lg:w-[min(27vw,330px)]">
+        <Logo size={330} className="h-full w-full" />
       </div>
     </div>
   );
@@ -23,10 +23,10 @@ interface Props { onGetStarted: () => void }
 
 export default function LandingHero({ onGetStarted }: Props) {
   return (
-    <div className="relative overflow-hidden border-b border-white/[0.07] bg-[#090b0e] text-white">
+    <div className="landing-page relative flex min-h-screen flex-col overflow-hidden border-b border-white/[0.07] bg-[#090b0e] text-white">
       <div className="pointer-events-none absolute inset-0 opacity-[.07] [background-image:linear-gradient(rgba(255,255,255,.07)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.07)_1px,transparent_1px)] [background-size:96px_96px] [mask-image:linear-gradient(to_bottom,black,transparent_75%)]" />
-      <div className="relative mx-auto max-w-[1280px] px-5 sm:px-8">
-        <header className="flex h-[76px] items-center justify-between border-b border-white/[0.08]">
+      <div className="relative mx-auto flex w-full flex-1 flex-col max-w-[1280px] px-5 sm:px-8">
+        <header className="flex h-[76px] shrink-0 items-center justify-between border-b border-white/[0.08]">
           <a href="#top" className="flex items-center gap-3" aria-label="CBR Engine home">
             <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-amber-400/25 bg-amber-300/[0.08]"><Logo size={23} /></span>
             <span className="text-[13px] font-semibold tracking-[.08em]">CBR <span className="font-normal text-white/45">/ ENGINE</span></span>
@@ -37,7 +37,7 @@ export default function LandingHero({ onGetStarted }: Props) {
           </div>
         </header>
 
-        <section id="top" className="grid min-h-[520px] items-center gap-6 py-8 sm:min-h-[560px] sm:py-10 lg:grid-cols-[1.05fr_.95fr] lg:gap-10 lg:py-12">
+        <section id="top" className="landing-hero grid flex-1 items-center gap-6 py-8 sm:py-10 lg:grid-cols-[1.05fr_.95fr] lg:gap-10 lg:py-8">
           <div className="max-w-[610px]">
             <p className="mb-5 flex items-center gap-3 text-[10px] font-medium uppercase tracking-[.22em] text-amber-300/85"><span className="h-px w-8 bg-amber-300/60" /> A considered photo workflow</p>
             <h1 className="text-[clamp(2.8rem,5.7vw,4.8rem)] font-semibold leading-[1.02] tracking-[-.06em] text-[#f0efec]">Make the image<br />feel like <span className="font-serif font-normal italic tracking-[-.05em] text-[#e7bd63]">yours.</span></h1>
@@ -52,8 +52,8 @@ export default function LandingHero({ onGetStarted }: Props) {
           <StudioGraphics />
         </section>
 
-        <section className="grid gap-px border-t border-white/[.08] bg-white/[.08] sm:grid-cols-3" aria-label="Features">
-          {FEATURES.map((feature) => <article key={feature.number} className="bg-[#090b0e] py-6 sm:px-5 lg:py-7"><p className="font-mono text-[10px] text-amber-300/70">{feature.number}</p><h2 className="mt-2 text-[13px] font-medium text-white/85">{feature.title}</h2><p className="mt-1.5 max-w-[310px] text-[11px] leading-5 text-white/42">{feature.text}</p></article>)}
+        <section className="landing-features grid shrink-0 grid-cols-3 gap-px border-t border-white/[.08] bg-white/[.08]" aria-label="Features">
+          {FEATURES.map((feature) => <article key={feature.number} className="bg-[#090b0e] px-3 py-4 sm:px-5 lg:py-5"><p className="font-mono text-[10px] text-amber-300/70">{feature.number}</p><h2 className="mt-2 text-[13px] font-medium text-white/85">{feature.title}</h2><p className="mt-1.5 max-w-[310px] text-[10px] leading-4 text-white/42 sm:text-[11px] sm:leading-5">{feature.text}</p></article>)}
         </section>
       </div>
     </div>
