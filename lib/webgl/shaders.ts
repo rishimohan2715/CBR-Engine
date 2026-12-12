@@ -181,6 +181,11 @@ uniform float u_vignette, u_grain, u_grainSize, u_grainRoughness;
 // Film halation: warm glow bleeding from bright highlights through the film base
 uniform float u_halation;
 uniform vec3 u_halationTint;
+uniform sampler2D u_mask;
+uniform bool u_maskActive;
+uniform float u_maskExposure, u_maskTemp, u_maskSat, u_maskContrast, u_maskStrength;
+uniform bool u_maskOverlay;
+uniform vec3 u_maskOverlayColor;
 
 float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 float toneWeight(float l, float center, float width) {
@@ -512,6 +517,23 @@ void main() {
     color += n * u_grain * 0.45 * shape;
   }
 
+  // Local adjustments use the mask in source-image coordinates so crop and
+  // straighten keep the selection attached to the pixels it was made for.
+  if (u_maskActive) {
+    float weight = clamp(texture(u_mask, uv).r * u_maskStrength, 0.0, 1.0);
+    if (weight > 0.001) {
+      vec3 adjusted = color * exp2(u_maskExposure);
+      adjusted *= vec3(1.0 + u_maskTemp * 0.30, 1.0, 1.0 - u_maskTemp * 0.30);
+      adjusted = (adjusted - 0.5) * clamp(1.0 + u_maskContrast, 0.0, 2.0) + 0.5;
+      float y = luma(adjusted);
+      adjusted = mix(vec3(y), adjusted, clamp(1.0 + u_maskSat, 0.0, 2.0));
+      color = mix(color, clamp(adjusted, 0.0, 1.0), weight);
+    }
+  }
+  if (u_maskOverlay) {
+    float weight = texture(u_mask, uv).r;
+    color = mix(color, u_maskOverlayColor, weight * 0.45);
+  }
   outColor = vec4(clamp(color, 0.0, 1.0), 1.0);
 }
 `;

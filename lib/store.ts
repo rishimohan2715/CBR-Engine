@@ -23,9 +23,33 @@ import type {
   ShareSuccess,
 } from "./types";
 import type { CustomPreset } from "./customPresets";
+import type { LocalAdjustment } from "./masking/types";
+import type { MaskToolKind } from "./masking/tools";
+import type { MaskComponent } from "./masking/compose";
+
+export interface MaskingState {
+  components: MaskComponent[];
+  selectedId: string | null;
+  mode: "say" | MaskToolKind;
+  adjustment: LocalAdjustment;
+  showOverlay: boolean;
+  overlayColor: "teal" | "red" | "white";
+  brushRadius: number;
+  brushHardness: number;
+  brushErase: boolean;
+  phrase: string;
+}
+
+const INITIAL_MASKING: MaskingState = {
+  components: [], selectedId: null, mode: "say",
+  adjustment: { exposure: 0, tempShift: 0, saturation: 0, contrast: 0, strength: 1 },
+  showOverlay: true, overlayColor: "teal", brushRadius: 0.12,
+  brushHardness: 0.5, brushErase: false,
+  phrase: "",
+};
 
 export type Phase = "idle" | "ingesting" | "ready";
-export type EditTab = "develop" | "mixer" | "grade" | "gradient" | "curve" | "crop" | "presets" | "copilot";
+export type EditTab = "develop" | "mixer" | "grade" | "gradient" | "curve" | "crop" | "local" | "presets" | "copilot";
 
 export interface Snapshot {
   develop: DevelopSettings;
@@ -69,6 +93,8 @@ export interface EditorState {
   gradient: GradientMapState;
   setGradient: (g: GradientMapState) => void;
   effects: EffectSettings;
+  masking: MaskingState;
+  setMasking: (m: MaskingState | ((prev: MaskingState) => MaskingState)) => void;
   setEffects: (e: EffectSettings) => void;
 
   // Preset intensity
@@ -178,6 +204,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   gradient: DEFAULT_GRADIENT_MAP,
   setGradient: (g) => set({ gradient: g }),
   effects: DEFAULT_EFFECTS,
+  masking: INITIAL_MASKING,
+  setMasking: (m) => set((s) => ({ masking: typeof m === "function" ? m(s.masking) : m })),
   setEffects: (e) => set({ effects: e }),
 
   // Preset intensity
@@ -302,6 +330,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       gradient: DEFAULT_GRADIENT_MAP,
       effects: DEFAULT_EFFECTS,
       activeTab: "develop",
+      masking: INITIAL_MASKING,
       aspectRatio: null,
       history: { stack: [], cursor: -1 },
       currentLibraryId: null,

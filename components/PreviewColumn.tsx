@@ -10,6 +10,8 @@ import { CropOverlay } from "@/components/CropTool";
 import { DEFAULT_CROP } from "@/lib/defaults";
 import { useEditorStore } from "@/lib/store";
 import SectionTitle from "@/components/SectionTitle";
+import MaskToolOverlay from "@/components/MaskToolOverlay";
+import { composeMask } from "@/lib/masking/compose";
 
 interface Props {
   editorRef: RefObject<EditorCanvasHandle | null>;
@@ -26,12 +28,26 @@ export default function PreviewColumn({ editorRef, onFile }: Props) {
   const setCrop = useEditorStore((s) => s.setCrop);
   const gradient = useEditorStore((s) => s.gradient);
   const effects = useEditorStore((s) => s.effects);
+  const masking = useEditorStore((s) => s.masking);
   const activeTab = useEditorStore((s) => s.activeTab);
   const aspectRatio = useEditorStore((s) => s.aspectRatio);
   const pushHistory = useEditorStore((s) => s.pushHistory);
   const snapshot = useEditorStore((s) => s.snapshot);
 
   const cropMode = activeTab === "crop";
+  const mask = useMemo(() => {
+    const aspect = ingestion?.preview.height ? ingestion.preview.width / ingestion.preview.height : 1;
+    const longSide = 256;
+    const dims = aspect >= 1
+      ? { width: longSide, height: Math.max(1, Math.round(longSide / aspect)) }
+      : { width: Math.max(1, Math.round(longSide * aspect)), height: longSide };
+    return composeMask(masking.components, dims.width, dims.height);
+  }, [masking.components, ingestion]);
+  const selected = masking.components.find((c) => c.id === masking.selectedId);
+  const selectedShape = selected?.source.kind === "shape" ? selected.source.shape : null;
+  const overlayColor: [number, number, number] = masking.overlayColor === "red"
+    ? [1, 0.12, 0.12]
+    : masking.overlayColor === "white" ? [1, 1, 1] : [0.1, 0.95, 0.75];
 
   const commitCrop = (next: typeof crop) => {
     setCrop(next);
@@ -102,7 +118,26 @@ export default function PreviewColumn({ editorRef, onFile }: Props) {
                 crop={cropMode ? { ...DEFAULT_CROP, angle: crop.angle } : crop}
                 disableBeforeGesture={cropMode}
                 boundHeight={!cropMode}
+                mask={mask ?? undefined}
+                localAdjustment={masking.adjustment}
+                maskOverlay={activeTab === "local" && masking.showOverlay}
+                maskOverlayColor={overlayColor}
               />
+              {activeTab === "local" && masking.mode !== "say" && (
+                <MaskToolOverlay
+                  tool={masking.mode}
+                  shape={selectedShape}
+                  onShapeChange={(shape) => useEditorStore.getState().setMasking((s) => ({
+                    ...s,
+                    components: s.components.map((c) => c.id === s.selectedId && c.source.kind === "shape"
+                      ? { ...c, source: { kind: "shape", shape } } : c),
+                  }))}
+                  imageAspect={ingestion.preview.width / ingestion.preview.height}
+                  brushRadius={masking.brushRadius}
+                  brushHardness={masking.brushHardness}
+                  brushErase={masking.brushErase}
+                />
+              )}
               {cropMode && (
                 <CropOverlay
                   crop={crop}

@@ -22,6 +22,7 @@ import {
 import { effectsToUniforms, settingsToUniforms } from "./uniforms";
 import { DEFAULT_EFFECTS } from "../defaults";
 import type { CropState, DevelopSettings, EffectSettings } from "../types";
+import { isLocalAdjustmentActive, type LocalAdjustment, type RegionMask } from "../masking/types";
 
 export interface RenderFrame {
   settings: DevelopSettings;
@@ -34,6 +35,10 @@ export interface RenderFrame {
   gradientMix?: number;
   /** Keep the scene luminance, take only the gradient's chroma. */
   gradientPreserveLuma?: boolean;
+  mask?: RegionMask;
+  localAdjustment?: LocalAdjustment;
+  maskOverlay?: boolean;
+  maskOverlayColor?: [number, number, number];
 }
 
 export interface EditorGL {
@@ -86,6 +91,8 @@ const MAIN_UNIFORMS = [
   "u_hslBlue", "u_hslPurple", "u_hslMagenta", "u_hslMixerActive",
   "u_bloom", "u_vignette", "u_grain", "u_grainSize", "u_grainRoughness",
   "u_halation", "u_halationTint",
+  "u_mask", "u_maskActive", "u_maskExposure", "u_maskTemp", "u_maskSat",
+  "u_maskContrast", "u_maskStrength", "u_maskOverlay", "u_maskOverlayColor",
 ] as const;
 
 const BROAD_SPREAD = 5.0; // large-radius blur: clarity / dehaze / bloom
@@ -184,10 +191,11 @@ export function createEditorGL(
   const imageTexture = gl.createTexture();
   const curveTexture = gl.createTexture();
   const gradientTexture = gl.createTexture();
-  if (!imageTexture || !curveTexture || !gradientTexture) {
+  const maskTexture = gl.createTexture();
+  if (!imageTexture || !curveTexture || !gradientTexture || !maskTexture) {
     throw new Error("Failed to create textures.");
   }
-  for (const tex of [imageTexture, curveTexture, gradientTexture]) {
+  for (const tex of [imageTexture, curveTexture, gradientTexture, maskTexture]) {
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -221,6 +229,10 @@ export function createEditorGL(
   let srcHeight = 0;
   let lastLut: Uint8ClampedArray | undefined | null = null;
   let lastGradient: Uint8Array | undefined | null = null;
+  let lastMask: RegionMask | null = null;
+  gl.activeTexture(gl.TEXTURE5);
+  gl.bindTexture(gl.TEXTURE_2D, maskTexture);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 1, 1, 0, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array([0]));
 
   const allocBlurTargets = () => {
     for (const t of [texA, texB, texC]) if (t) gl.deleteTexture(t);
@@ -392,6 +404,27 @@ export function createEditorGL(
       gl.uniform1f(mu("u_halation"), fx.halation);
       gl.uniform3fv(mu("u_halationTint"), fx.halationTint);
 
+      const mask = frame.mask;
+      const local = frame.localAdjustment;
+      const localActive = Boolean(mask && local && isLocalAdjustmentActive(local));
+      gl.activeTexture(gl.TEXTURE5);
+      gl.bindTexture(gl.TEXTURE_2D, maskTexture);
+      if (mask && lastMask !== mask) {
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, mask.width, mask.height, 0, gl.RED, gl.UNSIGNED_BYTE, mask.data);
+        lastMask = mask;
+      }
+      gl.uniform1i(mu("u_mask"), 5);
+      gl.uniform1i(mu("u_maskActive"), localActive ? 1 : 0);
+      gl.uniform1f(mu("u_maskExposure"), localActive ? Math.max(-2, Math.min(2, local!.exposure)) : 0);
+      gl.uniform1f(mu("u_maskTemp"), localActive ? Math.max(-1, Math.min(1, local!.tempShift)) : 0);
+      gl.uniform1f(mu("u_maskSat"), localActive ? Math.max(-1, Math.min(1, local!.saturation)) : 0);
+      gl.uniform1f(mu("u_maskContrast"), localActive ? Math.max(-1, Math.min(1, local!.contrast)) : 0);
+      gl.uniform1f(mu("u_maskStrength"), localActive ? Math.max(0, Math.min(1, local!.strength)) : 0);
+      gl.uniform1i(mu("u_maskOverlay"), mask && frame.maskOverlay ? 1 : 0);
+      const overlayColor = frame.maskOverlayColor ?? [0.1, 0.95, 0.75];
+      gl.uniform3fv(mu("u_maskOverlayColor"), overlayColor);
+
       // When flare is active, render main pass to an FBO instead of screen
       if (needFlare) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, fbMainCapture);
@@ -461,6 +494,7 @@ export function createEditorGL(
       gl.deleteTexture(imageTexture);
       gl.deleteTexture(curveTexture);
       gl.deleteTexture(gradientTexture);
+      gl.deleteTexture(maskTexture);
       if (texA) gl.deleteTexture(texA);
       if (texB) gl.deleteTexture(texB);
       if (texC) gl.deleteTexture(texC);

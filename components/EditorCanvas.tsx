@@ -10,6 +10,7 @@ import {
   type Ref,
 } from "react";
 import { createEditorGL, type EditorGL, type RenderFrame } from "@/lib/webgl";
+import type { LocalAdjustment, RegionMask } from "@/lib/masking/types";
 import { buildCurveLut, isIdentityCurve } from "@/lib/curve";
 import { buildGradientLut, getGradientPreset } from "@/lib/gradients";
 import {
@@ -45,6 +46,10 @@ interface EditorCanvasProps {
   gradient?: GradientMapState;
   disableBeforeGesture?: boolean;
   boundHeight?: boolean;
+  mask?: RegionMask;
+  localAdjustment?: LocalAdjustment;
+  maskOverlay?: boolean;
+  maskOverlayColor?: [number, number, number];
 }
 
 const ZOOM_MIN = 1;
@@ -71,6 +76,10 @@ function EditorCanvas({
   gradient,
   disableBeforeGesture,
   boundHeight = true,
+  mask,
+  localAdjustment,
+  maskOverlay,
+  maskOverlayColor,
 }: EditorCanvasProps) {
     const wrapperRef = useRef<HTMLDivElement>(null);
     const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -115,14 +124,18 @@ function EditorCanvas({
       [gradientLut, gradient]
     );
 
+    const maskFrame = useMemo(() => ({ mask, localAdjustment, maskOverlay, maskOverlayColor }),
+      [mask, localAdjustment, maskOverlay, maskOverlayColor]);
+
     const frameRef = useRef<RenderFrame>({
       settings,
       curveLut,
       crop,
       effects,
       ...gradientFrame,
+      ...maskFrame,
     });
-    frameRef.current = { settings, curveLut, crop, effects, ...gradientFrame };
+    frameRef.current = { settings, curveLut, crop, effects, ...gradientFrame, ...maskFrame };
 
     const renderBefore = useCallback(() => {
       glRef.current?.render({
@@ -157,8 +170,13 @@ function EditorCanvas({
           canvas.height = Math.round(origH * scale);
         }
         
-        gl.render(frameRef.current); 
-        const blob = await gl.capture(type, quality);
+        gl.render({ ...frameRef.current, maskOverlay: false });
+        let blob: Blob;
+        try {
+          blob = await gl.capture(type, quality);
+        } finally {
+          gl.render(frameRef.current);
+        }
         
         if (scale !== 1.0) {
           canvas.width = origW;
@@ -197,8 +215,8 @@ function EditorCanvas({
 
     useEffect(() => {
       if (peeking) return;
-      glRef.current?.render({ settings, curveLut, crop, effects, ...gradientFrame });
-    }, [settings, curveLut, crop, effects, gradientFrame, peeking]);
+      glRef.current?.render({ settings, curveLut, crop, effects, ...gradientFrame, ...maskFrame });
+    }, [settings, curveLut, crop, effects, gradientFrame, maskFrame, peeking]);
 
     // Native scroll-to-zoom listener
     useEffect(() => {

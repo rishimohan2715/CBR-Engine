@@ -8,6 +8,7 @@ import HslPanel from "@/components/HslPanel";
 import ToneSlider from "@/components/ToneSlider";
 import { ASPECT_PRESETS, fitAspect } from "@/components/CropTool";
 import CopilotSettings from "@/components/CopilotSettings";
+import MaskingPanel from "@/components/MaskingPanel";
 import { PRESET_COLLECTIONS } from "@/lib/presets";
 import { DEFAULT_CROP, DEFAULT_DEVELOP_SETTINGS } from "@/lib/defaults";
 import { useEditorStore, type EditTab, type Snapshot } from "@/lib/store";
@@ -20,6 +21,7 @@ const TABS: Array<{ id: EditTab; label: string }> = [
   { id: "gradient", label: "Gradient" },
   { id: "curve", label: "Curve" },
   { id: "crop", label: "Crop" },
+  { id: "local", label: "Masks" },
   { id: "presets", label: "Presets" },
   { id: "copilot", label: "Copilot" },
 ];
@@ -163,6 +165,7 @@ export default function ControlPanel({ onCopilotChat }: Props) {
       </div>
 
       <div className="mt-5">
+        {activeTab === "local" && <MaskingPanel />}
         {activeTab === "develop" && (
           <div>
             <DevelopPanel
