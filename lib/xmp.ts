@@ -100,21 +100,39 @@ function isFullFrame(crop: CropState): boolean {
     Math.abs(crop.y) < 1e-4 &&
     Math.abs(crop.w - 1) < 1e-4 &&
     Math.abs(crop.h - 1) < 1e-4 &&
-    Math.abs(crop.angle) < 1e-4
+    Math.abs(crop.angle) < 1e-4 &&
+    (crop.rotation ?? 0) === 0
   );
 }
 
 /** crs crop attributes (normalized edges, Lightroom convention). */
 function cropAttributes(crop: CropState | undefined): string {
-  if (!crop || isFullFrame(crop)) return "";
-  return `
+  if (!crop) return "";
+  const cropBlock = isFullFrame(crop) ? "" : `
     crs:HasCrop="True"
     crs:CropTop="${crop.y.toFixed(6)}"
     crs:CropLeft="${crop.x.toFixed(6)}"
     crs:CropBottom="${(crop.y + crop.h).toFixed(6)}"
     crs:CropRight="${(crop.x + crop.w).toFixed(6)}"
-    crs:CropAngle="${crop.angle.toFixed(4)}"
+    crs:CropAngle="${(crop.angle + (crop.rotation ?? 0)).toFixed(4)}"
     crs:CropConstrainToWarp="0"`;
+  const vertical = crop.perspectiveVertical ?? 0;
+  const horizontal = crop.perspectiveHorizontal ?? 0;
+  const aspect = crop.perspectiveAspect ?? 0;
+  const scale = crop.perspectiveScale ?? 100;
+  const offsetX = crop.perspectiveX ?? 0;
+  const offsetY = crop.perspectiveY ?? 0;
+  const perspectiveBlock =
+    vertical === 0 && horizontal === 0 && aspect === 0 && scale === 100 && offsetX === 0 && offsetY === 0
+      ? ""
+      : `
+    crs:PerspectiveVertical="${vertical.toFixed(2)}"
+    crs:PerspectiveHorizontal="${horizontal.toFixed(2)}"
+    crs:PerspectiveAspect="${aspect.toFixed(2)}"
+    crs:PerspectiveScale="${scale.toFixed(2)}"
+    crs:PerspectiveX="${offsetX.toFixed(2)}"
+    crs:PerspectiveY="${offsetY.toFixed(2)}"`;
+  return cropBlock + perspectiveBlock;
 }
 
 /** ToneCurvePV2012 rdf:Seq (applied to the composite; identity omitted). */
@@ -204,9 +222,9 @@ export function buildXmp(
     crs:ColorGradeMidtoneLum="${settings.midtoneLum}"
     crs:ColorGradeShadowLum="${settings.shadowLum}"
     crs:ColorGradeHighlightLum="${settings.highlightLum}"
-    crs:ColorGradeGlobalHue="0"
-    crs:ColorGradeGlobalSat="0"
-    crs:ColorGradeGlobalLum="0"
+    crs:ColorGradeGlobalHue="${settings.globalHue}"
+    crs:ColorGradeGlobalSat="${settings.globalSat}"
+    crs:ColorGradeGlobalLum="${settings.globalLum}"
     crs:ColorGradeBlending="${gradeBlending(settings)}"${hslAttributes(settings)}
     crs:ParametricShadows="0"
     crs:ParametricDarks="0"

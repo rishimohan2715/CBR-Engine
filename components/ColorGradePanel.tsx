@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import ToneSlider from "./ToneSlider";
 import ColorWheel from "./ColorWheel";
 import { PARAM_BOUNDS } from "@/lib/schema";
@@ -14,217 +15,130 @@ interface ColorGradePanelProps {
 }
 
 type WeightFn = (luma: number, blending: number, balance: number) => number;
-
-interface RegionKeys {
+type Region = {
   label: string;
   hint: string;
   hue: keyof DevelopSettings;
   sat: keyof DevelopSettings;
   lum: keyof DevelopSettings;
-  blending: keyof DevelopSettings;
-  balance: keyof DevelopSettings;
-  weightFn: WeightFn;
-}
+  weightFn?: WeightFn;
+};
 
-const REGIONS: RegionKeys[] = [
-  {
-    label: "Shadows",
-    hint: "darkest tones",
-    hue: "shadowHue",
-    sat: "shadowSat",
-    lum: "shadowLum",
-    blending: "shadowBlending",
-    balance: "shadowBalance",
-    weightFn: shadowWeight,
-  },
-  {
-    label: "Midtones",
-    hint: "mid tones",
-    hue: "midtoneHue",
-    sat: "midtoneSat",
-    lum: "midtoneLum",
-    blending: "midtoneBlending",
-    balance: "midtoneBalance",
-    weightFn: midtoneWeight,
-  },
-  {
-    label: "Highlights",
-    hint: "brightest tones",
-    hue: "highlightHue",
-    sat: "highlightSat",
-    lum: "highlightLum",
-    blending: "highlightBlending",
-    balance: "highlightBalance",
-    weightFn: highlightWeight,
-  },
+const REGIONS: Region[] = [
+  { label: "Shadows", hint: "dark tones", hue: "shadowHue", sat: "shadowSat", lum: "shadowLum", weightFn: shadowWeight },
+  { label: "Midtones", hint: "middle tones", hue: "midtoneHue", sat: "midtoneSat", lum: "midtoneLum", weightFn: midtoneWeight },
+  { label: "Highlights", hint: "bright tones", hue: "highlightHue", sat: "highlightSat", lum: "highlightLum", weightFn: highlightWeight },
+  { label: "Global", hint: "all tones", hue: "globalHue", sat: "globalSat", lum: "globalLum" },
 ];
 
-const SPARK_W = 168;
-const SPARK_H = 30;
-const SPARK_SAMPLES = 32;
+const MASK_W = 168;
+const MASK_H = 30;
 
-/** Tiny SVG sparkline plotting a region's tonal mask (weight vs. luma 0..1). */
-function MaskSparkline({ weightFn, blending, balance }: { weightFn: WeightFn; blending: number; balance: number }) {
-  const b = blending / 100;
-  const bal = balance / 100;
-  const points = Array.from({ length: SPARK_SAMPLES }, (_, i) => {
-    const luma = i / (SPARK_SAMPLES - 1);
-    const w = weightFn(luma, b, bal);
-    const x = luma * SPARK_W;
-    const y = SPARK_H - w * (SPARK_H - 3) - 1.5;
-    return `${x.toFixed(1)},${y.toFixed(1)}`;
+function MaskSparkline({ id, weightFn, blending, balance }: { id: string; weightFn: WeightFn; blending: number; balance: number }) {
+  const points = Array.from({ length: 32 }, (_, i) => {
+    const luma = i / 31;
+    const weight = weightFn(luma, blending / 100, balance / 100);
+    return `${(luma * MASK_W).toFixed(1)},${(MASK_H - weight * (MASK_H - 3) - 1.5).toFixed(1)}`;
   }).join(" ");
 
   return (
-    <svg
-      width={SPARK_W}
-      height={SPARK_H}
-      viewBox={`0 0 ${SPARK_W} ${SPARK_H}`}
-      className="rounded bg-black/30"
-      aria-hidden
-    >
-      {/* Luma gradient backdrop so the mask reads against the tonal range. */}
+    <svg viewBox={`0 0 ${MASK_W} ${MASK_H}`} className="h-[30px] w-full rounded bg-black/30" aria-hidden>
       <defs>
-        <linearGradient id="lumaRamp" x1="0" y1="0" x2="1" y2="0">
+        <linearGradient id={`grade-luma-ramp-${id}`} x1="0" y1="0" x2="1" y2="0">
           <stop offset="0%" stopColor="#000" />
           <stop offset="100%" stopColor="#fff" />
         </linearGradient>
       </defs>
-      <rect x={0} y={0} width={SPARK_W} height={SPARK_H} fill="url(#lumaRamp)" opacity={0.12} />
-      <polyline
-        points={points}
-        fill="none"
-        stroke="#f59e0b"
-        strokeWidth={1.75}
-        strokeLinejoin="round"
-        strokeLinecap="round"
-      />
+      <rect width={MASK_W} height={MASK_H} fill={`url(#grade-luma-ramp-${id})`} opacity={0.12} />
+      <polyline points={points} fill="none" stroke="#f59e0b" strokeWidth={1.75} strokeLinejoin="round" strokeLinecap="round" />
     </svg>
   );
 }
 
-/**
- * Per-region color grading. Unlike Lightroom's single shared Blending/Balance,
- * each of Shadows / Midtones / Highlights gets its OWN wheel plus its own
- * Luminance, Blending (how wide its tonal mask reaches) and Balance (where along
- * the tonal range that mask sits) — so every region is independently tunable.
- * A live sparkline shows exactly where each region's mask currently sits.
- */
-export default function ColorGradePanel({
-  settings,
-  onLiveChange,
-  onCommit,
-  disabled,
-}: ColorGradePanelProps) {
-  const setField =
-    (emit: (next: DevelopSettings) => void) =>
-    (key: keyof DevelopSettings, value: number) =>
-      emit({ ...settings, [key]: value });
+function mean(a: number, b: number, c: number) {
+  return Math.round((a + b + c) / 3);
+}
 
-  const live = setField(onLiveChange);
-  const commit = setField(onCommit);
+/** Lightroom-style color grading: tonal wheels, global tint, and shared tonal overlap controls. */
+export default function ColorGradePanel({ settings, onLiveChange, onCommit, disabled }: ColorGradePanelProps) {
+  const [activeRegion, setActiveRegion] = useState(0);
+  const region = REGIONS[activeRegion] ?? REGIONS[0]!;
+  const blending = mean(settings.shadowBlending, settings.midtoneBlending, settings.highlightBlending);
+  const balance = mean(settings.shadowBalance, settings.midtoneBalance, settings.highlightBalance);
+
+  const setWheel = (emit: (next: DevelopSettings) => void, value: { hue: number; sat: number; lum: number }) =>
+    emit({ ...settings, [region.hue]: value.hue, [region.sat]: value.sat, [region.lum]: value.lum });
+
+  const setShared = (emit: (next: DevelopSettings) => void, field: "Blending" | "Balance", value: number) => {
+    emit({
+      ...settings,
+      shadowBlending: field === "Blending" ? value : settings.shadowBlending,
+      midtoneBlending: field === "Blending" ? value : settings.midtoneBlending,
+      highlightBlending: field === "Blending" ? value : settings.highlightBlending,
+      shadowBalance: field === "Balance" ? value : settings.shadowBalance,
+      midtoneBalance: field === "Balance" ? value : settings.midtoneBalance,
+      highlightBalance: field === "Balance" ? value : settings.highlightBalance,
+    });
+  };
+
+  const resetRegion = () => onCommit({ ...settings, [region.hue]: 0, [region.sat]: 0, [region.lum]: 0 });
+  const neutral = settings[region.hue] === 0 && settings[region.sat] === 0 && settings[region.lum] === 0;
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <p className="text-[11px] uppercase tracking-wide text-gray-500">
-          Color grading
-        </p>
-        <span className="text-[10px] text-gray-600">double-click a wheel to reset</span>
+        <p className="text-[11px] uppercase tracking-wide text-gray-500">Color grading</p>
+        <button type="button" onClick={resetRegion} disabled={disabled || neutral} className="text-[10px] text-gray-500 underline decoration-dotted hover:text-neon disabled:opacity-30">
+          reset {region.label.toLowerCase()}
+        </button>
       </div>
 
-      {REGIONS.map((r) => {
-        const blendBound = PARAM_BOUNDS[r.blending];
-        const balanceBound = PARAM_BOUNDS[r.balance];
-        const isNeutral =
-          settings[r.sat] === 0 &&
-          settings[r.lum] === 0 &&
-          settings[r.blending] === 50 &&
-          settings[r.balance] === 0;
-        const resetRegion = () =>
-          onCommit({
-            ...settings,
-            [r.hue]: 0,
-            [r.sat]: 0,
-            [r.lum]: 0,
-            [r.blending]: 50,
-            [r.balance]: 0,
-          });
-        return (
-          <div
-            key={r.label}
-            className="rounded-xl border border-edge bg-black/25 p-4"
+      <div role="tablist" aria-label="Color grading range" className="grid grid-cols-4 gap-1 rounded-lg bg-black/30 p-1">
+        {REGIONS.map((item, index) => (
+          <button
+            key={item.label}
+            type="button"
+            role="tab"
+            aria-selected={activeRegion === index}
+            aria-controls="color-grade-wheel-panel"
+            onClick={() => setActiveRegion(index)}
+            className={`min-h-10 rounded-md px-1.5 text-[11px] font-medium transition sm:px-2 ${activeRegion === index ? "bg-neon text-black" : "text-gray-400 hover:text-white"}`}
           >
-            <div className="mb-3 flex items-baseline justify-between">
-              <h3 className="text-sm font-semibold text-gray-100">{r.label}</h3>
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] text-gray-600">{r.hint}</span>
-                <button
-                  type="button"
-                  onClick={resetRegion}
-                  disabled={disabled || isNeutral}
-                  title={`Reset ${r.label}`}
-                  className="text-[10px] text-gray-500 underline decoration-dotted hover:text-neon disabled:cursor-not-allowed disabled:opacity-30"
-                >
-                  reset
-                </button>
-              </div>
-            </div>
-            <div className="grid grid-cols-[148px_1fr] items-start gap-4">
-              <ColorWheel
-                label=""
-                hue={settings[r.hue]}
-                sat={settings[r.sat]}
-                lum={settings[r.lum]}
-                disabled={disabled}
-                onChange={({ hue, sat, lum }) =>
-                  onLiveChange({
-                    ...settings,
-                    [r.hue]: hue,
-                    [r.sat]: sat,
-                    [r.lum]: lum,
-                  })
-                }
-                onCommit={({ hue, sat, lum }) =>
-                  onCommit({
-                    ...settings,
-                    [r.hue]: hue,
-                    [r.sat]: sat,
-                    [r.lum]: lum,
-                  })
-                }
-              />
-              <div className="space-y-2.5">
-                <ToneSlider
-                  label="Blending"
-                  value={settings[r.blending]}
-                  min={blendBound.min}
-                  max={blendBound.max}
-                  disabled={disabled}
-                  onChange={(v) => live(r.blending, v)}
-                  onCommit={(v) => commit(r.blending, v)}
-                />
-                <ToneSlider
-                  label="Balance"
-                  value={settings[r.balance]}
-                  min={balanceBound.min}
-                  max={balanceBound.max}
-                  disabled={disabled}
-                  onChange={(v) => live(r.balance, v)}
-                  onCommit={(v) => commit(r.balance, v)}
-                />
-                <div className="flex justify-end">
-                  <MaskSparkline
-                    weightFn={r.weightFn}
-                    blending={settings[r.blending]}
-                    balance={settings[r.balance]}
-                  />
-                </div>
-              </div>
-            </div>
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      <div id="color-grade-wheel-panel" role="tabpanel" aria-label={`${region.label} color grading`} className="rounded-xl border border-edge bg-black/25 p-3 sm:p-4">
+        <div className="grid min-w-0 grid-cols-1 items-center gap-4 sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-5">
+          <div className="flex min-w-0 justify-center">
+            <ColorWheel
+              label={region.label}
+              hue={settings[region.hue]}
+              sat={settings[region.sat]}
+              lum={settings[region.lum]}
+              disabled={disabled}
+              onChange={(value) => setWheel(onLiveChange, value)}
+              onCommit={(value) => setWheel(onCommit, value)}
+            />
           </div>
-        );
-      })}
+          <div className="min-w-0 space-y-3">
+            <p className="text-[10px] uppercase tracking-wider text-gray-600">{region.hint}</p>
+            <ToneSlider label="Blending" value={blending} min={PARAM_BOUNDS.shadowBlending.min} max={PARAM_BOUNDS.shadowBlending.max} disabled={disabled} onChange={(v) => setShared(onLiveChange, "Blending", v)} onCommit={(v) => setShared(onCommit, "Blending", v)} />
+            <ToneSlider label="Balance" value={balance} min={PARAM_BOUNDS.shadowBalance.min} max={PARAM_BOUNDS.shadowBalance.max} disabled={disabled} onChange={(v) => setShared(onLiveChange, "Balance", v)} onCommit={(v) => setShared(onCommit, "Balance", v)} />
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-3 gap-2" aria-label="Tonal range overlap preview">
+        {REGIONS.slice(0, 3).map((item) => (
+          <div key={item.label} className="min-w-0 space-y-1">
+            <p className="truncate text-[9px] uppercase tracking-wide text-gray-600">{item.label}</p>
+            <MaskSparkline id={item.label.toLowerCase()} weightFn={item.weightFn!} blending={blending} balance={balance} />
+          </div>
+        ))}
+      </div>
+      <p className="text-[10px] leading-relaxed text-gray-600">Blending controls the overlap between tonal ranges; Balance shifts emphasis between shadows and highlights.</p>
     </div>
   );
 }

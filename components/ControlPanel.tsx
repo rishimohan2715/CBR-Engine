@@ -102,6 +102,16 @@ export default function ControlPanel({ onCopilotChat }: Props) {
     setCrop(next);
     pushHistory(snapshot({ crop: next }));
   };
+  const updateCrop = (key: keyof CropState, value: number, commit = false) => {
+    const next = { ...crop, [key]: value };
+    setCrop(next);
+    if (commit) pushHistory(snapshot({ crop: next }));
+  };
+  const rotateImage = (direction: -1 | 1) => {
+    const rotation = ((((crop.rotation ?? 0) + direction * 90) % 360) + 360) % 360 as 0 | 90 | 180 | 270;
+    commitCrop({ ...crop, rotation });
+    if (aspectRatio !== null) setAspectRatio(1 / aspectRatio);
+  };
   const liveGradient = (next: GradientMapState) => setGradient(next);
   const commitGradient = (next: GradientMapState) => {
     setGradient(next);
@@ -309,7 +319,21 @@ export default function ControlPanel({ onCopilotChat }: Props) {
                   onClick={() => {
                     setAspectRatio(ratio);
                     commitCrop(
-                      fitAspect(ratio, ingestion.preview.width / ingestion.preview.height, crop.angle)
+                      {
+                        ...fitAspect(
+                          ratio,
+                          ingestion.preview.width / ingestion.preview.height,
+                          crop.angle,
+                          crop.rotation
+                        ),
+                        rotation: crop.rotation,
+                        perspectiveVertical: crop.perspectiveVertical,
+                        perspectiveHorizontal: crop.perspectiveHorizontal,
+                        perspectiveAspect: crop.perspectiveAspect,
+                        perspectiveScale: crop.perspectiveScale,
+                        perspectiveX: crop.perspectiveX,
+                        perspectiveY: crop.perspectiveY,
+                      }
                     );
                   }}
                   className={[
@@ -340,6 +364,95 @@ export default function ControlPanel({ onCopilotChat }: Props) {
                 {crop.angle.toFixed(1)}&deg;
               </span>
             </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => rotateImage(-1)}
+                aria-label="Rotate image counterclockwise 90 degrees"
+                className="min-h-11 rounded-md border border-edge px-4 py-2 text-xs text-gray-300 transition hover:border-neon/60 hover:text-neon"
+              >
+                ↶ Rotate 90°
+              </button>
+              <button
+                type="button"
+                onClick={() => rotateImage(1)}
+                aria-label="Rotate image clockwise 90 degrees"
+                className="min-h-11 rounded-md border border-edge px-4 py-2 text-xs text-gray-300 transition hover:border-neon/60 hover:text-neon"
+              >
+                ↷ Rotate 90°
+              </button>
+            </div>
+            <div className="space-y-3 border-t border-edge pt-4">
+              <div>
+                <h3 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-gray-400">Perspective</h3>
+                <p className="mt-1 text-[11px] leading-relaxed text-gray-600">
+                  Correct converging edges, then adjust the frame to taste.
+                </p>
+              </div>
+              <ToneSlider
+                label="Vertical"
+                min={-100}
+                max={100}
+                value={crop.perspectiveVertical ?? 0}
+                onChange={(v) => updateCrop("perspectiveVertical", v)}
+                onCommit={(v) => updateCrop("perspectiveVertical", v, true)}
+              />
+              <ToneSlider
+                label="Horizontal"
+                min={-100}
+                max={100}
+                value={crop.perspectiveHorizontal ?? 0}
+                onChange={(v) => updateCrop("perspectiveHorizontal", v)}
+                onCommit={(v) => updateCrop("perspectiveHorizontal", v, true)}
+              />
+              <ToneSlider
+                label="Aspect"
+                min={-100}
+                max={100}
+                value={crop.perspectiveAspect ?? 0}
+                onChange={(v) => updateCrop("perspectiveAspect", v)}
+                onCommit={(v) => updateCrop("perspectiveAspect", v, true)}
+              />
+              <ToneSlider
+                label="Scale"
+                min={50}
+                max={150}
+                value={crop.perspectiveScale ?? 100}
+                onChange={(v) => updateCrop("perspectiveScale", v)}
+                onCommit={(v) => updateCrop("perspectiveScale", v, true)}
+              />
+              <ToneSlider
+                label="X Offset"
+                min={-100}
+                max={100}
+                value={crop.perspectiveX ?? 0}
+                onChange={(v) => updateCrop("perspectiveX", v)}
+                onCommit={(v) => updateCrop("perspectiveX", v, true)}
+              />
+              <ToneSlider
+                label="Y Offset"
+                min={-100}
+                max={100}
+                value={crop.perspectiveY ?? 0}
+                onChange={(v) => updateCrop("perspectiveY", v)}
+                onCommit={(v) => updateCrop("perspectiveY", v, true)}
+              />
+              <button
+                type="button"
+                onClick={() => commitCrop({
+                  ...crop,
+                  perspectiveVertical: 0,
+                  perspectiveHorizontal: 0,
+                  perspectiveAspect: 0,
+                  perspectiveScale: 100,
+                  perspectiveX: 0,
+                  perspectiveY: 0,
+                })}
+                className="text-[11px] text-gray-500 underline decoration-dotted hover:text-neon"
+              >
+                Reset perspective
+              </button>
+            </div>
             <button
               type="button"
               onClick={() => {
@@ -348,7 +461,7 @@ export default function ControlPanel({ onCopilotChat }: Props) {
               }}
               className="text-[11px] text-gray-500 underline decoration-dotted hover:text-neon"
             >
-              Reset crop &amp; rotation
+              Reset crop &amp; geometry
             </button>
           </div>
         )}

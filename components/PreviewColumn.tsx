@@ -62,7 +62,7 @@ export default function PreviewColumn({ editorRef, onFile, mobileWorkspace = fal
     const kb = ingestion.fileSizeBytes / 1024;
     const size = kb > 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${kb.toFixed(0)} KB`;
     return `${ingestion.fileName} · ${size}${
-      ingestion.preview.fromEmbeddedThumbnail ? " · embedded preview" : ""
+      ingestion.preview.fromEmbeddedThumbnail ? " · legacy embedded preview" : ""
     }`;
   }, [ingestion]);
 
@@ -77,7 +77,7 @@ export default function PreviewColumn({ editorRef, onFile, mobileWorkspace = fal
             </div>
             {phase === "ingesting" && (
               <p className="mt-3 animate-pulse text-xs text-neon">
-                Extracting preview &amp; computing histogram&hellip;
+                Developing full-resolution image &amp; computing histogram&hellip;
               </p>
             )}
           </>
@@ -116,7 +116,17 @@ export default function PreviewColumn({ editorRef, onFile, mobileWorkspace = fal
                 curvePoints={curvePoints}
                 gradient={gradient}
                 effects={effects}
-                crop={cropMode ? { ...DEFAULT_CROP, angle: crop.angle } : crop}
+                crop={cropMode ? {
+                  ...DEFAULT_CROP,
+                  rotation: crop.rotation,
+                  angle: crop.angle,
+                  perspectiveVertical: crop.perspectiveVertical,
+                  perspectiveHorizontal: crop.perspectiveHorizontal,
+                  perspectiveAspect: crop.perspectiveAspect,
+                  perspectiveScale: crop.perspectiveScale,
+                  perspectiveX: crop.perspectiveX,
+                  perspectiveY: crop.perspectiveY,
+                } : crop}
                 disableBeforeGesture={cropMode}
                 mask={mask ?? undefined}
                 localAdjustment={masking.adjustment}
@@ -132,7 +142,9 @@ export default function PreviewColumn({ editorRef, onFile, mobileWorkspace = fal
                     components: s.components.map((c) => c.id === s.selectedId && c.source.kind === "shape"
                       ? { ...c, source: { kind: "shape", shape } } : c),
                   }))}
-                  imageAspect={ingestion.preview.width / ingestion.preview.height}
+                  imageAspect={(crop.rotation ?? 0) % 180 === 90
+                    ? ingestion.preview.height / ingestion.preview.width
+                    : ingestion.preview.width / ingestion.preview.height}
                   brushRadius={masking.brushRadius}
                   brushHardness={masking.brushHardness}
                   brushErase={masking.brushErase}
@@ -143,8 +155,11 @@ export default function PreviewColumn({ editorRef, onFile, mobileWorkspace = fal
                   crop={crop}
                   onChange={setCrop}
                   onCommit={commitCrop}
-                  imageAspect={ingestion.preview.width / ingestion.preview.height}
+                  imageAspect={Math.abs(Math.round((crop.rotation ?? 0) / 90)) % 2 === 1
+                    ? ingestion.preview.height / ingestion.preview.width
+                    : ingestion.preview.width / ingestion.preview.height}
                   aspectRatio={aspectRatio}
+                  rotation={crop.rotation}
                 />
               )}
             </div>

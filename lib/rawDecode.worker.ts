@@ -1,13 +1,12 @@
 /// <reference lib="webworker" />
 
 /**
- * Web Worker wrapper for the CFA raw decoder. Keeps the ~1s decode of a
- * multi-megapixel pure-sensor DNG off the main thread so the UI stays
- * responsive during upload. Receives the raw file bytes (ArrayBuffer,
- * transferred in), returns a decoded ImageBitmap (transferred out).
+ * Full-resolution RAW development in a worker. The sensor data is demosaiced
+ * at native dimensions; embedded camera thumbnails and half-size modes are
+ * deliberately excluded from the editing path.
  */
 
-import { decodeCfaToRgba } from "./rawDecode";
+import { FlashRaw } from "flashraw";
 
 export interface RawWorkerSuccess {
   ok: true;
@@ -22,12 +21,22 @@ export interface RawWorkerError {
 export type RawWorkerResponse = RawWorkerSuccess | RawWorkerError;
 
 self.onmessage = async (e: MessageEvent<ArrayBuffer>) => {
+  let raw: FlashRaw | undefined;
   try {
-    const { rgba, width, height } = await decodeCfaToRgba(e.data);
-    // See rawDecode.ts's decodeRawDng for why this cast is safe.
-    const bitmap = await createImageBitmap(
-      new ImageData(rgba as Uint8ClampedArray<ArrayBuffer>, width, height)
-    );
+    raw = await FlashRaw.open(e.data);
+    const frame = await raw.decode({
+      output: "rgba8",
+      backend: "auto",
+      demosaic: "auto",
+      noiseReduction: "off",
+      tone: "standard",
+      highlights: "reconstruct",
+      crop: true,
+    });
+    const imageData = frame.toImageData();
+    const { width, height } = frame;
+    const bitmap = await createImageBitmap(imageData);
+    frame.free();
     const msg: RawWorkerResponse = { ok: true, bitmap, width, height };
     (self as unknown as Worker).postMessage(msg, [bitmap]);
   } catch (err) {
@@ -36,5 +45,7 @@ self.onmessage = async (e: MessageEvent<ArrayBuffer>) => {
       error: err instanceof Error ? err.message : String(err),
     };
     (self as unknown as Worker).postMessage(msg);
+  } finally {
+    raw?.close();
   }
 };

@@ -22,6 +22,7 @@ import {
 import { effectsToUniforms, settingsToUniforms } from "./uniforms";
 import { DEFAULT_EFFECTS } from "../defaults";
 import type { CropState, DevelopSettings, EffectSettings } from "../types";
+import { perspectiveAspectFactor, perspectiveHomography, perspectiveScaleFactor } from "./geometry";
 import { isLocalAdjustmentActive, type LocalAdjustment, type RegionMask } from "../masking/types";
 
 export interface RenderFrame {
@@ -82,10 +83,10 @@ function linkProgram(gl: WebGL2RenderingContext, vsSrc: string, fsSrc: string): 
 
 const MAIN_UNIFORMS = [
   "u_image", "u_blur", "u_blurFine", "u_blurFlipY", "u_blurFineFlipY", "u_curveLut", "u_cropOrigin", "u_cropSize",
-  "u_angle", "u_srcAspect", "u_texel", "u_exposure", "u_contrast", "u_highlights",
+  "u_angle", "u_rotation", "u_srcAspect", "u_texel", "u_perspective", "u_perspectiveScale", "u_perspectiveOffset", "u_perspectiveAspect", "u_exposure", "u_contrast", "u_highlights",
   "u_shadows", "u_whites", "u_blacks", "u_wbGain", "u_saturation", "u_vibrance",
   "u_texture", "u_clarity", "u_dehaze", "u_sharpness", "u_lumaNR", "u_colorNR", "u_shadowHSL",
-  "u_midtoneHSL", "u_highlightHSL", "u_shadowBB", "u_midtoneBB", "u_highlightBB",
+  "u_midtoneHSL", "u_highlightHSL", "u_globalHSL", "u_shadowBB", "u_midtoneBB", "u_highlightBB",
   "u_gradingActive", "u_gradientLut", "u_gradientMix", "u_gradientPreserveLuma",
   "u_hslRed", "u_hslOrange", "u_hslYellow", "u_hslGreen", "u_hslAqua",
   "u_hslBlue", "u_hslPurple", "u_hslMagenta", "u_hslMixerActive",
@@ -215,6 +216,8 @@ export function createEditorGL(
   let texA: WebGLTexture | null = null;
   let texB: WebGLTexture | null = null;
   let texC: WebGLTexture | null = null;
+  let blurW = 0;
+  let blurH = 0;
 
   // Flare pipeline FBOs (quarter resolution for performance)
   const fbFlareThresh = gl.createFramebuffer();
@@ -256,9 +259,15 @@ export function createEditorGL(
 
   const allocBlurTargets = () => {
     for (const t of [texA, texB, texC]) if (t) gl.deleteTexture(t);
-    texA = makeColorTexture(gl, srcWidth, srcHeight);
-    texB = makeColorTexture(gl, srcWidth, srcHeight);
-    texC = makeColorTexture(gl, srcWidth, srcHeight);
+    // These are effect-only intermediates. Keep the source texture and final
+    // canvas at full resolution, while bounding scratch memory on high-MP
+    // cameras and mobile GPUs.
+    const effectScale = Math.min(1, 2048 / Math.max(srcWidth, srcHeight));
+    blurW = Math.max(1, Math.round(srcWidth * effectScale));
+    blurH = Math.max(1, Math.round(srcHeight * effectScale));
+    texA = makeColorTexture(gl, blurW, blurH);
+    texB = makeColorTexture(gl, blurW, blurH);
+    texC = makeColorTexture(gl, blurW, blurH);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbA);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texA, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbB);
@@ -266,8 +275,6 @@ export function createEditorGL(
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbC);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texC, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-
-    allocFlareTargets(srcWidth, srcHeight);
   };
 
   /**
@@ -278,7 +285,7 @@ export function createEditorGL(
   const runBlurPass = (spread: number, destFb: WebGLFramebuffer | null) => {
     gl.useProgram(blurProgram);
     gl.bindVertexArray(vao);
-    gl.viewport(0, 0, srcWidth, srcHeight);
+    gl.viewport(0, 0, blurW, blurH);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbA);
     gl.activeTexture(gl.TEXTURE0);
@@ -301,10 +308,23 @@ export function createEditorGL(
   return {
     loadTexture(bitmap: ImageBitmap) {
       if (disposed) return;
+      const maxTextureSize = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
+      if (bitmap.width > maxTextureSize || bitmap.height > maxTextureSize) {
+        throw new Error(
+          `This image is ${bitmap.width} × ${bitmap.height}px, but this device supports full-resolution textures up to ${maxTextureSize}px per side. The image was not reduced.`
+        );
+      }
       srcWidth = bitmap.width;
       srcHeight = bitmap.height;
       gl.bindTexture(gl.TEXTURE_2D, imageTexture);
+      while (gl.getError() !== gl.NO_ERROR) { /* clear prior setup errors */ }
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
+      const uploadError = gl.getError();
+      if (uploadError !== gl.NO_ERROR) {
+        throw new Error(
+          `The browser could not allocate a ${bitmap.width} × ${bitmap.height}px image texture (WebGL error ${uploadError}). Close other GPU-heavy tabs and try again; the image was not reduced.`
+        );
+      }
       allocBlurTargets();
       hasTexture = true;
     },
@@ -322,8 +342,10 @@ export function createEditorGL(
       if (needBroad) runBlurPass(BROAD_SPREAD, fbB);
       if (needFine) runBlurPass(FINE_SPREAD, fbC);
 
-      const outW = Math.max(1, Math.round(srcWidth * crop.w));
-      const outH = Math.max(1, Math.round(srcHeight * crop.h));
+      const quarterTurn = ((Math.round((crop.rotation ?? 0) / 90) % 4) + 4) % 4;
+      const swapsDimensions = quarterTurn % 2 === 1;
+      const outW = Math.max(1, Math.round((swapsDimensions ? srcHeight * crop.h : srcWidth * crop.w)));
+      const outH = Math.max(1, Math.round((swapsDimensions ? srcWidth * crop.w : srcHeight * crop.h)));
       if (needFlare && (outW !== flareOutW || outH !== flareOutH)) allocFlareTargets(outW, outH);
       if (canvas.width !== outW || canvas.height !== outH) {
         canvas.width = outW;
@@ -374,8 +396,20 @@ export function createEditorGL(
       gl.uniform2f(mu("u_cropOrigin"), crop.x, crop.y);
       gl.uniform2f(mu("u_cropSize"), crop.w, crop.h);
       gl.uniform1f(mu("u_angle"), (crop.angle * Math.PI) / 180);
-      gl.uniform1f(mu("u_srcAspect"), srcHeight === 0 ? 1 : srcWidth / srcHeight);
+      gl.uniform1i(mu("u_rotation"), quarterTurn);
+      const displayAspect = swapsDimensions
+        ? srcHeight / srcWidth
+        : srcWidth / srcHeight;
+      gl.uniform1f(mu("u_srcAspect"), srcHeight === 0 ? 1 : displayAspect);
       gl.uniform2f(mu("u_texel"), 1 / srcWidth, 1 / srcHeight);
+      gl.uniformMatrix3fv(mu("u_perspective"), false, perspectiveHomography(crop));
+      gl.uniform1f(mu("u_perspectiveScale"), perspectiveScaleFactor(crop));
+      gl.uniform1f(mu("u_perspectiveAspect"), perspectiveAspectFactor(crop));
+      gl.uniform2f(
+        mu("u_perspectiveOffset"),
+        (crop.perspectiveX ?? 0) / 200,
+        (crop.perspectiveY ?? 0) / 200
+      );
 
       gl.uniform1f(mu("u_exposure"), u.exposure);
       gl.uniform1f(mu("u_contrast"), u.contrast);
@@ -395,6 +429,7 @@ export function createEditorGL(
       gl.uniform3fv(mu("u_shadowHSL"), u.shadowHSL);
       gl.uniform3fv(mu("u_midtoneHSL"), u.midtoneHSL);
       gl.uniform3fv(mu("u_highlightHSL"), u.highlightHSL);
+      gl.uniform3fv(mu("u_globalHSL"), u.globalHSL);
       gl.uniform2fv(mu("u_shadowBB"), u.shadowBB);
       gl.uniform2fv(mu("u_midtoneBB"), u.midtoneBB);
       gl.uniform2fv(mu("u_highlightBB"), u.highlightBB);

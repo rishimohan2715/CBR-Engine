@@ -12,9 +12,6 @@ interface ColorWheelProps {
   disabled?: boolean;
 }
 
-const SIZE = 140;
-const RADIUS = SIZE / 2;
-
 function clampInt(v: number, min: number, max: number): number {
   if (!Number.isFinite(v)) return min;
   return Math.min(max, Math.max(min, Math.round(v)));
@@ -39,6 +36,7 @@ export default function ColorWheel({
 }: ColorWheelProps) {
   const wheelRef = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
+  const activePointer = useRef<number | null>(null);
 
   const fromPointer = useCallback(
     (clientX: number, clientY: number): { hue: number; sat: number } => {
@@ -51,7 +49,7 @@ export default function ColorWheel({
       const dy = clientY - cy;
       let angle = (Math.atan2(dy, dx) * 180) / Math.PI;
       if (angle < 0) angle += 360;
-      const maxRadius = rect.width / 2;
+      const maxRadius = Math.min(rect.width, rect.height) / 2;
       const radius = Math.min(1, Math.sqrt(dx * dx + dy * dy) / maxRadius);
       return { hue: Math.round(angle), sat: Math.round(radius * 100) };
     },
@@ -61,8 +59,11 @@ export default function ColorWheel({
   const handlePointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       if (disabled) return;
+      if (!e.isPrimary) return;
+      e.preventDefault();
       dragging.current = true;
-      (e.target as HTMLElement).setPointerCapture(e.pointerId);
+      activePointer.current = e.pointerId;
+      e.currentTarget.setPointerCapture(e.pointerId);
       onChange({ ...fromPointer(e.clientX, e.clientY), lum });
     },
     [disabled, fromPointer, lum, onChange]
@@ -70,7 +71,7 @@ export default function ColorWheel({
 
   const handlePointerMove = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
-      if (!dragging.current) return;
+      if (!dragging.current || e.pointerId !== activePointer.current) return;
       onChange({ ...fromPointer(e.clientX, e.clientY), lum });
     },
     [fromPointer, lum, onChange]
@@ -78,11 +79,22 @@ export default function ColorWheel({
 
   const handlePointerUp = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
-      if (!dragging.current) return;
+      if (!dragging.current || e.pointerId !== activePointer.current) return;
       dragging.current = false;
+      activePointer.current = null;
       onCommit({ ...fromPointer(e.clientX, e.clientY), lum });
     },
     [fromPointer, lum, onCommit]
+  );
+
+  const handlePointerCancel = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (!dragging.current || e.pointerId !== activePointer.current) return;
+      dragging.current = false;
+      activePointer.current = null;
+      onCommit({ hue, sat, lum });
+    },
+    [hue, sat, lum, onCommit]
   );
 
   const reset = useCallback(() => {
@@ -92,9 +104,10 @@ export default function ColorWheel({
 
   const active = sat > 0;
   const puckAngleRad = (hue * Math.PI) / 180;
-  const puckRadius = (sat / 100) * (RADIUS - 9);
-  const puckX = RADIUS + Math.cos(puckAngleRad) * puckRadius;
-  const puckY = RADIUS + Math.sin(puckAngleRad) * puckRadius;
+  // Keep the puck position proportional so the wheel can shrink on phones.
+  const puckRadius = (sat / 100) * 43;
+  const puckX = 50 + Math.cos(puckAngleRad) * puckRadius;
+  const puckY = 50 + Math.sin(puckAngleRad) * puckRadius;
 
   return (
     <div className="flex flex-col items-center">
@@ -105,18 +118,31 @@ export default function ColorWheel({
         aria-valuenow={hue}
         aria-valuemin={0}
         aria-valuemax={359}
+        aria-valuetext={`${hue} degrees, ${sat} percent saturation`}
         tabIndex={disabled ? -1 : 0}
+        onKeyDown={(e) => {
+          const step = e.shiftKey ? 10 : 1;
+          const next = { hue, sat, lum };
+          if (e.key === "ArrowLeft") next.hue = clampInt(hue - step, 0, 359);
+          else if (e.key === "ArrowRight") next.hue = clampInt(hue + step, 0, 359);
+          else if (e.key === "ArrowDown") next.sat = clampInt(sat - step, 0, 100);
+          else if (e.key === "ArrowUp") next.sat = clampInt(sat + step, 0, 100);
+          else return;
+          e.preventDefault();
+          onChange(next);
+          onCommit(next);
+        }}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerCancel}
+        onLostPointerCapture={handlePointerCancel}
         onDoubleClick={reset}
         className={[
-          "relative rounded-full",
+          "relative aspect-square w-[min(140px,42vw)] touch-none select-none rounded-full",
           disabled ? "cursor-not-allowed opacity-50" : "cursor-crosshair",
         ].join(" ")}
         style={{
-          width: SIZE,
-          height: SIZE,
           background:
             "conic-gradient(from 90deg, #ff4d4d, #ffd24d, #7bff4d, #4dffd2, #4d7bff, #d24dff, #ff4d4d)",
           boxShadow:
@@ -128,7 +154,7 @@ export default function ColorWheel({
           className="pointer-events-none absolute inset-0 rounded-full"
           style={{
             background:
-              "radial-gradient(circle, rgba(20,20,28,0.98) 0%, rgba(20,20,28,0.55) 45%, rgba(20,20,28,0) 82%)",
+              "radial-gradient(circle, rgba(20,20,28,0.86) 0%, rgba(20,20,28,0.46) 38%, rgba(20,20,28,0.08) 76%, rgba(0,0,0,0.28) 100%)",
           }}
         />
         {/* Crosshair guides. */}
@@ -138,10 +164,10 @@ export default function ColorWheel({
         <div className="pointer-events-none absolute left-1/2 top-1/2 h-1 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/30" />
         {/* Draggable puck, with a live-tint swatch fill (Lightroom-style). */}
         <div
-          className="pointer-events-none absolute h-5 w-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow-[0_0_8px_rgba(0,0,0,0.9)]"
+          className="pointer-events-none absolute h-[14%] w-[14%] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow-[0_0_8px_rgba(0,0,0,0.9)]"
           style={{
-            left: puckX,
-            top: puckY,
+            left: `${puckX}%`,
+            top: `${puckY}%`,
             background: active ? `hsl(${hue} 95% 55%)` : "rgba(255,255,255,0.18)",
           }}
         />

@@ -156,8 +156,13 @@ uniform sampler2D u_curveLut; // 256x1 tone curve
 uniform vec2 u_cropOrigin;
 uniform vec2 u_cropSize;
 uniform float u_angle;
+uniform int u_rotation;
 uniform float u_srcAspect;
 uniform vec2 u_texel; // 1 / source dimensions
+uniform mat3 u_perspective;
+uniform float u_perspectiveScale;
+uniform vec2 u_perspectiveOffset;
+uniform float u_perspectiveAspect;
 
 // Tone
 uniform float u_exposure, u_contrast, u_highlights, u_shadows, u_whites, u_blacks;
@@ -168,7 +173,7 @@ uniform float u_saturation, u_vibrance;
 uniform float u_texture, u_clarity, u_dehaze, u_sharpness, u_lumaNR, u_colorNR;
 
 // Color grading wheels (per-region hue/sat/lum + blending/balance masks)
-uniform vec3 u_shadowHSL, u_midtoneHSL, u_highlightHSL;
+uniform vec3 u_shadowHSL, u_midtoneHSL, u_highlightHSL, u_globalHSL;
 uniform vec2 u_shadowBB, u_midtoneBB, u_highlightBB; // (blending, balance)
 uniform bool u_gradingActive;
 
@@ -253,12 +258,18 @@ float curveChannel(float c) {
 void main() {
   // --- Crop + straighten ---
   vec2 uv = u_cropOrigin + v_uv * u_cropSize;
+  if (u_rotation == 1) uv = vec2(uv.y, 1.0 - uv.x);
+  else if (u_rotation == 2) uv = vec2(1.0 - uv.x, 1.0 - uv.y);
+  else if (u_rotation == 3) uv = vec2(1.0 - uv.y, uv.x);
   vec2 p = uv - 0.5;
   p.x *= u_srcAspect;
   float cs = cos(u_angle), sn = sin(u_angle);
   p = vec2(p.x * cs - p.y * sn, p.x * sn + p.y * cs);
   p.x /= u_srcAspect;
   uv = p + 0.5;
+  vec3 warped = u_perspective * vec3(uv, 1.0);
+  uv = warped.xy / max(abs(warped.z), 0.00001);
+  uv = (uv - 0.5) * vec2(u_perspectiveScale * u_perspectiveAspect, u_perspectiveScale) + 0.5 + u_perspectiveOffset;
 
   // --- Sample source + blur ---
   vec3 color = texture(u_image, uv).rgb;
@@ -298,8 +309,23 @@ void main() {
   float blurFineLuma = luma(blurFine);
   float blurBroadLuma = luma(blurBroad);
 
-  // Fine detail: high-frequency component (surface texture, pores, fabric weave)
-  float texDetail = srcLuma - blurFineLuma;
+  // Texture is evaluated from native-resolution source taps so fine detail is
+  // not lost in the lower-memory blur buffers. It changes luminance detail only.
+  const float textureRadius = 2.0;
+  vec2 tx = vec2(u_texel.x * textureRadius, 0.0);
+  vec2 ty = vec2(0.0, u_texel.y * textureRadius);
+  vec2 td = vec2(u_texel.x, u_texel.y) * textureRadius;
+  float texMean = (
+    luma(texture(u_image, uv + tx).rgb * u_wbGain * ev) +
+    luma(texture(u_image, uv - tx).rgb * u_wbGain * ev) +
+    luma(texture(u_image, uv + ty).rgb * u_wbGain * ev) +
+    luma(texture(u_image, uv - ty).rgb * u_wbGain * ev) +
+    luma(texture(u_image, uv + td).rgb * u_wbGain * ev) +
+    luma(texture(u_image, uv - td).rgb * u_wbGain * ev) +
+    luma(texture(u_image, uv + vec2(td.x, -td.y)).rgb * u_wbGain * ev) +
+    luma(texture(u_image, uv - vec2(td.x, -td.y)).rgb * u_wbGain * ev)
+  ) * 0.125;
+  float texDetail = srcLuma - texMean;
 
   // Broad detail: mid-frequency component (facial contour, object edges)
   float clarDetail = srcLuma - blurBroadLuma;
@@ -318,9 +344,12 @@ void main() {
   // Clarity: broad local contrast, midtone-masked, halo-suppressed
   float clarBoost = clarDetail * u_clarity * 2.0 * clarMidtoneMask * haloGuard;
 
-  // Texture: fine detail only — no midtone mask needed. The multiplier is gentler
-  // because texture targets subtle surface detail, not bold local contrast.
-  float texBoost = texDetail * u_texture * 1.5;
+  // Positive Texture enhances surface detail; negative Texture softens it while
+  // backing off on pronounced edges to keep their shape intact.
+  float textureEdgeProtection = 1.0 - smoothstep(0.045, 0.16, abs(texDetail));
+  float texBoost = u_texture >= 0.0
+    ? texDetail * u_texture * 1.25 * (1.0 - 0.35 * smoothstep(0.12, 0.3, abs(texDetail)))
+    : (texMean - srcLuma) * (-u_texture) * 0.85 * textureEdgeProtection;
 
   // Combine and soft-clip to prevent artifacts at extremes
   float localLuma = clarBoost + texBoost;
@@ -431,8 +460,8 @@ void main() {
     color = hsv2rgb(hsv);
   }
 
-  // --- Color grading wheels (per-region, fully independent masks) ---
-  // Each region has its OWN blending (mask width) and balance (mask center):
+// --- Color grading wheels with Lightroom-style shared blending/balance ---
+  // Blending controls tonal overlap; positive balance shifts emphasis to highlights.
   //   shadows    = shelf on the dark end feathering up,
   //   highlights = shelf on the bright end feathering down,
   //   midtones   = symmetric bump.
@@ -441,17 +470,17 @@ void main() {
   if (u_gradingActive) {
     float fl = luma(color);
 
-    float sCenter = clamp(0.25 + u_shadowBB.y * 0.35, 0.02, 0.98);
-    float sWidth = mix(0.08, 0.55, u_shadowBB.x);
-    float sw = 1.0 - smoothstep(sCenter, sCenter + sWidth, fl);
+    float blend = u_shadowBB.x;
+    float balance = u_shadowBB.y;
+    float feather = mix(0.06, 0.30, blend);
+    float shadowSplit = 0.35 - balance * 0.25;
+    float highlightSplit = 0.65 - balance * 0.25;
+    float sw = 1.0 - smoothstep(shadowSplit - feather, shadowSplit + feather, fl);
+    float hw = smoothstep(highlightSplit - feather, highlightSplit + feather, fl);
 
-    float hCenter = clamp(0.75 + u_highlightBB.y * 0.35, 0.02, 0.98);
-    float hWidth = mix(0.08, 0.55, u_highlightBB.x);
-    float hw = smoothstep(hCenter - hWidth, hCenter, fl);
-
-    float mCenter = clamp(0.5 + u_midtoneBB.y * 0.35, 0.02, 0.98);
-    float mWidth = mix(0.12, 0.5, u_midtoneBB.x);
-    float mw = 1.0 - smoothstep(0.0, mWidth, abs(fl - mCenter));
+    float mCenter = clamp(0.5 + balance * 0.18, 0.02, 0.98);
+    float mRadius = mix(0.24, 0.42, blend);
+    float mw = 1.0 - smoothstep(0.0, mRadius, abs(fl - mCenter));
 
     vec3 sTint = hsl2rgb(vec3(u_shadowHSL.x, 1.0, 0.5)) - 0.5;
     vec3 mTint = hsl2rgb(vec3(u_midtoneHSL.x, 1.0, 0.5)) - 0.5;
@@ -460,6 +489,9 @@ void main() {
     color += mTint * u_midtoneHSL.y * mw * 0.6;
     color += hTint * u_highlightHSL.y * hw * 0.6;
     color += sw * u_shadowHSL.z * 0.35 + mw * u_midtoneHSL.z * 0.35 + hw * u_highlightHSL.z * 0.35;
+    vec3 globalTint = hsl2rgb(vec3(u_globalHSL.x, 1.0, 0.5)) - 0.5;
+    color += globalTint * u_globalHSL.y * 0.6;
+    color += u_globalHSL.z * 0.35;
   }
 
   color = clamp(color, 0.0, 1.0);
@@ -503,29 +535,25 @@ void main() {
 
   // --- Film grain: Authentic procedural grain that mimics actual film cameras ---
   if (u_grain > 0.0) {
-    vec2 px = v_uv / u_texel; 
-    float cellPx = mix(1.0, 5.0, u_grainSize);
-    vec2 gp = px / cellPx;
-    
-    // Mix of high-frequency and low-frequency noise for authentic clumps
-    float n1 = vnoise(gp);
-    float n2 = vnoise(gp * 1.8 + vec2(19.0, 7.0));
-    float n3 = hash(floor(gp * 3.0));
-    
-    // Combine noise layers based on roughness
-    float n = mix(mix(n1, n2, 0.5), n3, u_grainRoughness * 0.7);
-    
-    // Roughness increases local contrast of the grain
-    n = mix(n, smoothstep(0.15, 0.85, n), u_grainRoughness * 0.8);
-    n -= 0.5;
-    
-    // Film grain peaks in midtones and fades in deep shadows / blown highlights.
-    // Enhanced roll-off for more realistic cinematic film response.
+    // Work in output pixels so grain size stays consistent in the exported
+    // image regardless of source dimensions, crop, or display scale.
+    float cellPx = mix(0.85, 5.5, pow(u_grainSize, 1.15));
+    vec2 gp = gl_FragCoord.xy / cellPx;
+    vec2 cell = floor(gp);
+    float softGrain = 0.5 * (vnoise(gp) + vnoise(gp * 1.7 + vec2(17.0, 31.0)));
+    float randomGrain = (
+      hash(cell + vec2(1.0, 3.0)) + hash(cell + vec2(7.0, 11.0)) +
+      hash(cell + vec2(23.0, 19.0)) + hash(cell + vec2(41.0, 29.0)) - 2.0
+    ) * 0.5;
+    float roughness = u_grainRoughness;
+    float grain = mix(softGrain - 0.5, randomGrain, roughness * 0.65);
+    float clumped = (smoothstep(0.16, 0.84, grain + 0.5) - 0.5) * 1.65;
+    grain = mix(grain, clumped, roughness * 0.55);
+
+    // Film grain is most visible in midtones and tapers toward clipped ends.
     float y = luma(color);
-    float shape = 1.0 - pow(clamp(abs(y - 0.5) * 2.0, 0.0, 1.0), 1.8);
-    shape = clamp(shape, 0.1, 1.0);
-    
-    color += n * u_grain * 0.45 * shape;
+    float tonalResponse = smoothstep(0.015, 0.35, y) * (1.0 - smoothstep(0.68, 0.99, y));
+    color += grain * u_grain * 0.32 * tonalResponse;
   }
 
   // Local adjustments use the mask in source-image coordinates so crop and

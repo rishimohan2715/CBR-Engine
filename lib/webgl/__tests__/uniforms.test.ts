@@ -141,17 +141,17 @@ describe("per-region grading weights", () => {
     expect(broad).toBeGreaterThan(tight);
   });
 
-  it("balance repositions each region's center independently", () => {
-    // Raising shadow balance pushes its mask upward, so a mid luma gains weight.
+  it("positive balance shifts emphasis from shadows toward highlights", () => {
     const luma = 0.5;
     const low = shadowWeight(luma, 0.3, -1);
     const high = shadowWeight(luma, 0.3, 1);
-    expect(high).toBeGreaterThan(low);
+    expect(high).toBeLessThan(low);
+    expect(highlightWeight(luma, 0.3, 1)).toBeGreaterThan(highlightWeight(luma, 0.3, -1));
   });
 
-  it("each region is independent (no forced sum-to-one)", () => {
-    // With all regions broadly blended, midtone weight at 0.5 is ~1 on its own,
-    // regardless of what the shadow/highlight masks are doing.
+  it("higher blending increases overlap while preserving the midtone center", () => {
     expect(midtoneWeight(0.5, 1, 0)).toBeCloseTo(1, 5);
+    expect(shadowWeight(0.5, 1, 0)).toBeGreaterThan(shadowWeight(0.5, 0, 0));
+    expect(highlightWeight(0.5, 1, 0)).toBeGreaterThan(highlightWeight(0.5, 0, 0));
   });
 });
