@@ -279,6 +279,20 @@ export interface EffectSettings {
   filmFade: number;
   /** Gate weave: subtle frame position jitter from projector/scanner, 0 .. 100. */
   gateWeave: number;
+  /** CRT monitor master strength, 0 .. 100 (0 = off). Scales the CRT sub-effects. */
+  crtAmount: number;
+  /** CRT scanline strength, 0 .. 100. */
+  crtScanlines: number;
+  /** CRT RGB phosphor stripe mask, 0 .. 100. */
+  crtMask: number;
+  /** CRT screen curvature, 0 .. 100. */
+  crtCurve: number;
+  /** CRT phosphor glow from highlights, 0 .. 100. */
+  crtGlow: number;
+  /** CRT static noise, 0 .. 100. */
+  crtNoise: number;
+  /** CRT rolling bar, 0 .. 100. */
+  crtRoll: number;
 }
 
 /** A single stop in a user-authored gradient map, position 0..1 + sRGB color. */

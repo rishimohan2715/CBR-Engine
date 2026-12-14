@@ -82,6 +82,13 @@ export interface EffectUniformPack {
   barrelDistortion: number;
   filmFade: number;
   gateWeave: number;
+  crtAmount: number;
+  crtScanlines: number;
+  crtMask: number;
+  crtCurve: number;
+  crtGlow: number;
+  crtNoise: number;
+  crtRoll: number;
 }
 
 export function clamp(value: number, min: number, max: number): number {
@@ -271,6 +278,13 @@ export function effectsToUniforms(effects: EffectSettings): EffectUniformPack {
     barrelDistortion: clamp(effects.barrelDistortion, -100, 100) / 100,
     filmFade: toUnit(effects.filmFade, 0, 100),
     gateWeave: toUnit(effects.gateWeave, 0, 100),
+    crtAmount: toUnit(effects.crtAmount, 0, 100),
+    crtScanlines: toUnit(effects.crtScanlines, 0, 100),
+    crtMask: toUnit(effects.crtMask, 0, 100),
+    crtCurve: toUnit(effects.crtCurve, 0, 100),
+    crtGlow: toUnit(effects.crtGlow, 0, 100),
+    crtNoise: toUnit(effects.crtNoise, 0, 100),
+    crtRoll: toUnit(effects.crtRoll, 0, 100),
   };
 }
 

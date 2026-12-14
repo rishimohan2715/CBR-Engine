@@ -102,6 +102,13 @@ export const DEFAULT_EFFECTS: EffectSettings = {
   barrelDistortion: 0,
   filmFade: 0,
   gateWeave: 0,
+  crtAmount: 0,
+  crtScanlines: 55,
+  crtMask: 50,
+  crtCurve: 35,
+  crtGlow: 40,
+  crtNoise: 20,
+  crtRoll: 25,
 };
 
 /** Starting point for a freshly-created custom gradient (indigo -> amber). */

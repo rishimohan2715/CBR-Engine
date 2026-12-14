@@ -299,6 +299,13 @@ uniform float u_filmBorder;
 uniform float u_barrelDistortion;
 uniform float u_filmFade;
 uniform float u_gateWeave;
+uniform float u_crtAmount;
+uniform float u_crtScanlines;
+uniform float u_crtMask;
+uniform float u_crtCurve;
+uniform float u_crtGlow;
+uniform float u_crtNoise;
+uniform float u_crtRoll;
 uniform sampler2D u_mask;
 uniform bool u_maskActive;
 uniform float u_maskExposure, u_maskTemp, u_maskSat, u_maskContrast, u_maskStrength;
@@ -400,9 +407,15 @@ void main() {
   if (u_barrelDistortion != 0.0) {
     vec2 dc = uv - 0.5;
     float r2 = dot(dc, dc);
-    uv = 0.5 + dc * (1.0 - u_barrelDistortion * 0.45 * r2);
+    uv = 0.5 + dc * (1.0 - u_barrelDistortion * 0.6 * r2);
     vec2 edge = smoothstep(vec2(0.0), vec2(0.003), uv) * smoothstep(vec2(0.0), vec2(0.003), 1.0 - uv);
     frameMask = edge.x * edge.y;
+  }
+
+  // The CRT glass bows the picture outward, so samples pull in from the edges.
+  if (u_crtAmount > 0.0 && u_crtCurve > 0.0) {
+    vec2 cc = uv - 0.5;
+    uv = 0.5 + cc * (1.0 - 0.25 * u_crtCurve * dot(cc, cc));
   }
 
   // --- Sample source + blur ---
@@ -743,11 +756,11 @@ void main() {
     float y = luma(xp);
     float shadow = 1.0 - smoothstep(0.0, 0.5, y);
     float high = smoothstep(0.5, 1.0, y);
-    xp.g += shadow * 0.14;
+    xp.g += shadow * 0.2;
     xp.b += shadow * 0.02;
     xp.r += high * 0.08;
     xp.b -= high * 0.12;
-    xp = (xp - 0.5) * 1.18 + 0.5;
+    xp = (xp - 0.5) * 1.34 + 0.5;
     color = mix(color, clamp(xp, 0.0, 1.0), u_crossProcess);
   }
 
@@ -755,7 +768,7 @@ void main() {
   // Yellow dye goes first, so shadows slide cyan, highlights turn milky, and
   // the blacks never reach true black.
   if (u_filmFade > 0.0) {
-    vec3 faded = color * (1.0 - 0.18 * u_filmFade) + vec3(0.09, 0.07, 0.10) * u_filmFade;
+    vec3 faded = color * (1.0 - 0.26 * u_filmFade) + vec3(0.11, 0.09, 0.12) * u_filmFade;
     float fy = luma(faded);
     float shadowW = 1.0 - smoothstep(0.0, 0.6, fy);
     faded.r -= shadowW * 0.09 * u_filmFade;
@@ -775,7 +788,7 @@ void main() {
     vec2 mistUv = u_glowFlipY ? vec2(uv.x, 1.0 - uv.y) : uv;
     vec3 mist = texture(u_bloomTex, mistUv).rgb * u_wbGain * ev;
     float catchW = smoothstep(0.25, 0.9, luma(mist));
-    vec3 scatter = clamp(mist * catchW * u_proMist * 0.9, 0.0, 1.0);
+    vec3 scatter = clamp(mist * catchW * u_proMist * 1.2, 0.0, 1.0);
     color = mix(color, vec3(luma(color)), u_proMist * 0.2);
     color = 1.0 - (1.0 - color) * (1.0 - scatter);
     color = mix(color, color * 0.92 + 0.05, u_proMist * 0.5);
@@ -882,9 +895,7 @@ void main() {
   }
 
   // --- Film border / rebate ---
-  // A scanned colour negative keeps its orange mask base and sprocket strip.
-  // The holes are backlit, so they read bright against the dark film edge,
-  // and a thin dark rebate line separates the strip from the image.
+  // A black rebate strip with dimly backlit sprocket holes.
   if (u_filmBorder > 0.0) {
     float bh = 0.085 * u_filmBorder;
     float bw = 0.022 * u_filmBorder;
@@ -898,12 +909,12 @@ void main() {
     float cell = fract(v_uv.x * u_outAspect / 0.12);
     float hx = abs(cell - 0.5) * 0.12;
     float dy = min(abs(v_uv.y - bh * 0.5), abs(v_uv.y - (1.0 - bh * 0.5)));
-    float hole = (1.0 - smoothstep(0.032, 0.036, hx))
-               * (1.0 - smoothstep(bh * 0.28, bh * 0.32, dy))
+    float hole = (1.0 - smoothstep(0.042, 0.047, hx))
+               * (1.0 - smoothstep(bh * 0.34, bh * 0.38, dy))
                * strip;
 
-    vec3 orangeBase = vec3(0.62, 0.34, 0.14) * (0.6 + 0.4 * vnoise(v_uv * 60.0));
-    vec3 holeLight = vec3(1.0, 0.93, 0.82);
+    vec3 orangeBase = vec3(0.012, 0.01, 0.009) * (0.8 + 0.2 * vnoise(v_uv * 60.0));
+    vec3 holeLight = vec3(0.28, 0.25, 0.2);
     vec3 borderCol = mix(orangeBase, vec3(0.05, 0.03, 0.02), 0.2 * strip);
     borderCol = mix(borderCol, holeLight, hole);
     color = mix(color, borderCol, edge);
@@ -928,6 +939,43 @@ void main() {
     float weight = texture(u_mask, uv).r;
     color = mix(color, u_maskOverlayColor, weight * 0.45);
   }
+  // --- CRT monitor ---
+  // RGB phosphor stripes, scanlines, glow, a rolling bar and static, finished
+  // with a darkened glass edge.
+  if (u_crtAmount > 0.0) {
+    float fx = mod(gl_FragCoord.x, 3.0);
+    vec3 phos = vec3(
+      1.0 - smoothstep(0.0, 1.5, abs(fx - 0.5)),
+      1.0 - smoothstep(0.0, 1.5, abs(fx - 1.5)),
+      1.0 - smoothstep(0.0, 1.5, abs(fx - 2.5))
+    );
+    color *= mix(vec3(1.0), 0.3 + 0.7 * phos * 1.25, u_crtMask * u_crtAmount);
+
+    float scan = 0.5 + 0.5 * cos(gl_FragCoord.y * 6.2831853 / 3.0);
+    color *= 1.0 - u_crtScanlines * u_crtAmount * 0.5 * (1.0 - scan);
+
+    vec2 crtGlowUv = u_glowFlipY ? vec2(uv.x, 1.0 - uv.y) : uv;
+    vec3 phosGlow = texture(u_bloomTex, crtGlowUv).rgb * u_wbGain * ev;
+    color = 1.0 - (1.0 - color) * (1.0 - clamp(phosGlow * u_crtGlow * u_crtAmount * 0.9, 0.0, 1.0));
+
+    float barY = fract(u_dustSeed * 0.13 + 0.2);
+    float barDist = abs(v_uv.y - barY);
+    float bar = 1.0 - smoothstep(0.0, 0.08, barDist);
+    float barLift = (1.0 - smoothstep(0.0, 0.02, barDist)) * 0.18;
+    color = color * (1.0 - bar * 0.6 * u_crtRoll * u_crtAmount) + barLift * u_crtRoll * u_crtAmount;
+
+    float n = hash(gl_FragCoord.xy + vec2(u_dustSeed * 17.0, 0.0)) - 0.5;
+    color += n * u_crtNoise * u_crtAmount * 0.12;
+
+    vec2 sq = pow(abs(v_uv - 0.5) * 2.0, vec2(4.0));
+    float bezel = 1.0 - smoothstep(0.92, 1.0, pow(sq.x + sq.y, 0.25));
+    color *= mix(1.0, bezel, u_crtCurve * u_crtAmount);
+
+    float r = dot(v_uv - 0.5, v_uv - 0.5);
+    float glass = 1.0 - 0.9 * smoothstep(0.12, 0.5, r);
+    color *= mix(1.0, glass, 0.6 * u_crtAmount);
+  }
+
   outColor = vec4(clamp(color, 0.0, 1.0), 1.0);
 }
 `;

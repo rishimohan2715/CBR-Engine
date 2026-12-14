@@ -477,6 +477,79 @@ export default function ControlPanel({ onCopilotChat }: Props) {
                 Barrel distortion bows the image like a vintage lens (negative = pincushion). Gate weave adds projector jitter. Film border shows the negative rebate with sprocket holes.
               </p>
             </div>
+            <div className="mt-5 border-t border-edge pt-4 space-y-4">
+              <p className="mb-3 text-[11px] uppercase tracking-wide text-gray-500">CRT Monitor</p>
+              <ToneSlider
+                label="CRT Mode"
+                value={effects.crtAmount}
+                min={0}
+                max={100}
+                disabled={!hasImage}
+                onChange={(v) => liveEffects({ ...effects, crtAmount: v })}
+                onCommit={(v) => commitEffects({ ...effects, crtAmount: v })}
+              />
+              {effects.crtAmount > 0 && (
+                <>
+                  <ToneSlider
+                    label="Scanlines"
+                    value={effects.crtScanlines}
+                    min={0}
+                    max={100}
+                    disabled={!hasImage}
+                    onChange={(v) => liveEffects({ ...effects, crtScanlines: v })}
+                    onCommit={(v) => commitEffects({ ...effects, crtScanlines: v })}
+                  />
+                  <ToneSlider
+                    label="Phosphor Mask"
+                    value={effects.crtMask}
+                    min={0}
+                    max={100}
+                    disabled={!hasImage}
+                    onChange={(v) => liveEffects({ ...effects, crtMask: v })}
+                    onCommit={(v) => commitEffects({ ...effects, crtMask: v })}
+                  />
+                  <ToneSlider
+                    label="Screen Curve"
+                    value={effects.crtCurve}
+                    min={0}
+                    max={100}
+                    disabled={!hasImage}
+                    onChange={(v) => liveEffects({ ...effects, crtCurve: v })}
+                    onCommit={(v) => commitEffects({ ...effects, crtCurve: v })}
+                  />
+                  <ToneSlider
+                    label="Phosphor Glow"
+                    value={effects.crtGlow}
+                    min={0}
+                    max={100}
+                    disabled={!hasImage}
+                    onChange={(v) => liveEffects({ ...effects, crtGlow: v })}
+                    onCommit={(v) => commitEffects({ ...effects, crtGlow: v })}
+                  />
+                  <ToneSlider
+                    label="Static"
+                    value={effects.crtNoise}
+                    min={0}
+                    max={100}
+                    disabled={!hasImage}
+                    onChange={(v) => liveEffects({ ...effects, crtNoise: v })}
+                    onCommit={(v) => commitEffects({ ...effects, crtNoise: v })}
+                  />
+                  <ToneSlider
+                    label="Roll Bar"
+                    value={effects.crtRoll}
+                    min={0}
+                    max={100}
+                    disabled={!hasImage}
+                    onChange={(v) => liveEffects({ ...effects, crtRoll: v })}
+                    onCommit={(v) => commitEffects({ ...effects, crtRoll: v })}
+                  />
+                </>
+              )}
+              <p className="text-[11px] leading-relaxed text-gray-600">
+                Scanlines, RGB phosphor stripes, a curved glass edge, glow, static and a rolling bar. The bar moves with the Randomize seed.
+              </p>
+            </div>
           </div>
         )}
 

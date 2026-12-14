@@ -101,6 +101,7 @@ const MAIN_UNIFORMS = [
   "u_ca", "u_leak", "u_leakAngle", "u_leakTint", "u_bleach",
   "u_cornerSoft", "u_dust", "u_dustSeed", "u_dustDensity", "u_scratchDensity",
   "u_crossProcess", "u_proMist", "u_filmBorder", "u_barrelDistortion", "u_filmFade", "u_gateWeave",
+  "u_crtAmount", "u_crtScanlines", "u_crtMask", "u_crtCurve", "u_crtGlow", "u_crtNoise", "u_crtRoll",
   "u_outAspect", "u_renderScale",
   "u_mask", "u_maskActive", "u_maskExposure", "u_maskTemp", "u_maskSat",
   "u_maskContrast", "u_maskStrength", "u_maskOverlay", "u_maskOverlayColor",
@@ -446,7 +447,7 @@ export function createEditorGL(
       const needBroad = u.needsBroadBlur;
       const needFine = u.needsFineBlur;
       const needHalo = fx.halation > 0;
-      const needBloom = fx.bloom > 0 || fx.proMist > 0;
+      const needBloom = fx.bloom > 0 || fx.proMist > 0 || fx.crtAmount > 0;
       const needFlare = fx.flareIntensity > 0;
 
       if (needBroad) runBlurPass(BROAD_SPREAD, fbB);
@@ -600,6 +601,13 @@ export function createEditorGL(
       gl.uniform1f(mu("u_barrelDistortion"), fx.barrelDistortion);
       gl.uniform1f(mu("u_filmFade"), fx.filmFade);
       gl.uniform1f(mu("u_gateWeave"), fx.gateWeave);
+      gl.uniform1f(mu("u_crtAmount"), fx.crtAmount);
+      gl.uniform1f(mu("u_crtScanlines"), fx.crtScanlines);
+      gl.uniform1f(mu("u_crtMask"), fx.crtMask);
+      gl.uniform1f(mu("u_crtCurve"), fx.crtCurve);
+      gl.uniform1f(mu("u_crtGlow"), fx.crtGlow);
+      gl.uniform1f(mu("u_crtNoise"), fx.crtNoise);
+      gl.uniform1f(mu("u_crtRoll"), fx.crtRoll);
 
       const mask = frame.mask;
       const local = frame.localAdjustment;
