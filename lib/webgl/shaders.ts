@@ -86,6 +86,7 @@ uniform float u_streakAmount;
 uniform float u_flareAngle;
 uniform float u_aspect;     // width/height, so radial math stays circular
 uniform float u_haloWidth;  // radius of the chromatic halo ring
+uniform float u_starburst;  // diffraction starburst intensity
 
 const vec2 CENTER = vec2(0.5);
 
@@ -180,6 +181,23 @@ void main() {
     result += streak * u_streakAmount * BLUR_GAIN * pow(clamp(1.0 - d, 0.0, 1.0), 1.5);
   }
 
+  // --- Starburst: diffraction spikes from aperture blades ---
+  if (u_starburst > 0.0) {
+    vec2 toCenter = v_uv - CENTER;
+    float angle = atan(toCenter.y, toCenter.x);
+    float dist = length(toCenter * asp);
+    // 6-pointed star pattern from 3 overlapping cos waves
+    float spikes = pow(abs(cos(angle * 3.0)), 12.0)
+                 + pow(abs(cos(angle * 3.0 + 1.047)), 12.0) * 0.6;
+    // Modulate by distance from bright source and falloff
+    float dOut2 = dist / maxR;
+    float starFall = pow(clamp(1.0 - dOut2 * 1.2, 0.0, 1.0), 2.0);
+    vec3 starColor = tap(CENTER + toCenter * 0.1) * spikes * starFall * u_starburst * BLUR_GAIN * 0.4;
+    // Warm tint on the spikes — aperture diffraction skews golden
+    starColor *= vec3(1.2, 1.0, 0.7);
+    result += starColor * axisFalloff;
+  }
+
   outColor = vec4(result, 1.0);
 }
 `;
@@ -267,11 +285,20 @@ uniform float u_outAspect;
 uniform float u_renderScale;
 uniform float u_cornerSoft;
 uniform float u_dust;
+uniform float u_dustSeed;
+uniform float u_dustDensity;
+uniform float u_scratchDensity;
 uniform float u_ca;
 uniform float u_leak;
 uniform float u_leakAngle;
 uniform vec3 u_leakTint;
 uniform float u_bleach;
+uniform float u_crossProcess;
+uniform float u_proMist;
+uniform float u_filmBorder;
+uniform float u_barrelDistortion;
+uniform float u_filmFade;
+uniform float u_gateWeave;
 uniform sampler2D u_mask;
 uniform bool u_maskActive;
 uniform float u_maskExposure, u_maskTemp, u_maskSat, u_maskContrast, u_maskStrength;
@@ -348,6 +375,36 @@ void main() {
   uv = warped.xy / max(abs(warped.z), 0.00001);
   uv = (uv - 0.5) * vec2(u_perspectiveScale * u_perspectiveAspect, u_perspectiveScale) + 0.5 + u_perspectiveOffset;
 
+  // --- Gate weave: the film never sits still in the gate ---
+  // A whole-frame drift and slight rotation, plus per-band horizontal
+  // instability where the film is pulled past the gate.
+  float frameMask = 1.0;
+  if (u_gateWeave > 0.0) {
+    float sd = floor(u_dustSeed * 7.3);
+    float band = floor(uv.y * 90.0);
+    float bandJit = (hash(vec2(band, sd + 3.0)) - 0.5) * 2.0;
+    float bandOn = step(0.55, hash(vec2(band, sd + 9.0)));
+    float frameX = (hash(vec2(sd, 0.0)) - 0.5) * 2.0;
+    float frameY = (hash(vec2(sd, 1.0)) - 0.5) * 2.0;
+    float rot = (hash(vec2(sd, 2.0)) - 0.5) * 0.02 * u_gateWeave;
+    uv.x += (frameX * 0.006 + bandJit * bandOn * 0.0045) * u_gateWeave;
+    uv.y += frameY * 0.006 * u_gateWeave;
+    vec2 cc = uv - 0.5;
+    uv = 0.5 + vec2(cc.x * cos(rot) - cc.y * sin(rot), cc.x * sin(rot) + cc.y * cos(rot));
+  }
+
+  // --- Barrel distortion: vintage lens curvature ---
+  // Positive pulls samples inward at the edges, so content bulges outward
+  // (barrel). Negative pushes samples out past the frame (pincushion), which
+  // is masked to black below.
+  if (u_barrelDistortion != 0.0) {
+    vec2 dc = uv - 0.5;
+    float r2 = dot(dc, dc);
+    uv = 0.5 + dc * (1.0 - u_barrelDistortion * 0.45 * r2);
+    vec2 edge = smoothstep(vec2(0.0), vec2(0.003), uv) * smoothstep(vec2(0.0), vec2(0.003), 1.0 - uv);
+    frameMask = edge.x * edge.y;
+  }
+
   // --- Sample source + blur ---
   // Lateral chromatic aberration: a lens focuses each wavelength at a slightly
   // different magnification, so the colour planes land at different radii from
@@ -366,6 +423,8 @@ void main() {
   } else {
     color = texture(u_image, uv).rgb;
   }
+
+  color *= frameMask;
 
   // Field curvature: a simple lens cannot hold the whole frame on the film
   // plane at once, so the centre stays sharp while the corners smear. Applied
@@ -673,6 +732,56 @@ void main() {
     color = mix(color, clamp(blended, 0.0, 1.0), u_bleach);
   }
 
+  // --- Cross-processing: E-6 slide film developed in C-41 chemistry ---
+  // The signature split: green-cyan shadows, yellow-magenta highlights, and
+  // hard per-channel curves that push the mids into saturated colour.
+  if (u_crossProcess > 0.0) {
+    vec3 xp = color;
+    xp.r = smoothstep(-0.04, 1.05, xp.r);
+    xp.g = smoothstep(-0.02, 1.0, xp.g);
+    xp.b = smoothstep(0.08, 0.92, xp.b);
+    float y = luma(xp);
+    float shadow = 1.0 - smoothstep(0.0, 0.5, y);
+    float high = smoothstep(0.5, 1.0, y);
+    xp.g += shadow * 0.14;
+    xp.b += shadow * 0.02;
+    xp.r += high * 0.08;
+    xp.b -= high * 0.12;
+    xp = (xp - 0.5) * 1.18 + 0.5;
+    color = mix(color, clamp(xp, 0.0, 1.0), u_crossProcess);
+  }
+
+  // --- Film colour fading: expired stock ---
+  // Yellow dye goes first, so shadows slide cyan, highlights turn milky, and
+  // the blacks never reach true black.
+  if (u_filmFade > 0.0) {
+    vec3 faded = color * (1.0 - 0.18 * u_filmFade) + vec3(0.09, 0.07, 0.10) * u_filmFade;
+    float fy = luma(faded);
+    float shadowW = 1.0 - smoothstep(0.0, 0.6, fy);
+    faded.r -= shadowW * 0.09 * u_filmFade;
+    faded.g += shadowW * 0.03 * u_filmFade;
+    faded.b += shadowW * 0.06 * u_filmFade;
+    faded.r += (1.0 - shadowW) * 0.03 * u_filmFade;
+    faded.g -= (1.0 - shadowW) * 0.04 * u_filmFade;
+    faded = mix(faded, vec3(luma(faded)), 0.45 * u_filmFade);
+    color = clamp(faded, 0.0, 1.0);
+  }
+
+  // --- Pro-Mist diffusion ---
+  // Scatters highlight light into the shadows around it. Glow comes from the
+  // tight diffusion chain; it lowers local contrast and lifts the blacks, so
+  // the result reads as haze rather than just brightness.
+  if (u_proMist > 0.0) {
+    vec2 mistUv = u_glowFlipY ? vec2(uv.x, 1.0 - uv.y) : uv;
+    vec3 mist = texture(u_bloomTex, mistUv).rgb * u_wbGain * ev;
+    float catchW = smoothstep(0.25, 0.9, luma(mist));
+    vec3 scatter = clamp(mist * catchW * u_proMist * 0.9, 0.0, 1.0);
+    color = mix(color, vec3(luma(color)), u_proMist * 0.2);
+    color = 1.0 - (1.0 - color) * (1.0 - scatter);
+    color = mix(color, color * 0.92 + 0.05, u_proMist * 0.5);
+    color = clamp(color, 0.0, 1.0);
+  }
+
   // --- Vignette (output/crop space) ---
   if (u_vignette != 0.0) {
     float d = distance(v_uv, vec2(0.5));
@@ -727,28 +836,79 @@ void main() {
   }
 
   // --- Dust and scratches ---
-  // Physical damage on the negative, so it sits on top of the developed image
-  // rather than being exposed into it: specks left by dust on the scanner and
-  // hairline scratches dragged along the transport path. Both are keyed to the
-  // frame, and sized as a share of it rather than in pixels, so they stay the
-  // same apparent size at any export resolution.
+  // Physical damage on the negative. The seed offsets the hash so each value
+  // generates a completely different speck/scratch pattern.
   if (u_dust > 0.0) {
+    vec2 seedOff = vec2(u_dustSeed * 73.17, u_dustSeed * 37.91);
+
+    // Dust specks — density controls the probability threshold
+    float speckThresh = mix(0.9995, 0.9930, u_dustDensity);
     vec2 dp = v_uv * vec2(u_outAspect, 1.0) * 230.0;
     vec2 dcell = floor(dp);
-    float dh = hash(dcell);
-    float speck = (1.0 - smoothstep(0.10, 0.45, length(fract(dp) - 0.5)))
-                * step(0.9970, dh);
-    // Dust blocks light when printed and passes it when scanned, so specks
-    // come in both polarities.
-    float polarity = hash(dcell + vec2(3.7, 1.9)) > 0.4 ? 1.0 : -1.0;
-    color += speck * polarity * u_dust * 0.8;
+    float dh = hash(dcell + seedOff);
+    // Vary speck size per cell for organic feel
+    float speckR = mix(0.08, 0.50, hash(dcell + seedOff + vec2(99.0, 13.0)));
+    float speck = (1.0 - smoothstep(speckR * 0.3, speckR, length(fract(dp) - 0.5)))
+                * step(speckThresh, dh);
+    float polarity = hash(dcell + seedOff + vec2(3.7, 1.9)) > 0.4 ? 1.0 : -1.0;
+    // Some specks are slightly warm-tinted (amber dust on scanner glass)
+    float tintAmt = hash(dcell + seedOff + vec2(55.0, 23.0));
+    vec3 speckColor = mix(vec3(1.0), vec3(1.1, 0.95, 0.75), tintAmt * 0.3);
+    color += speck * polarity * u_dust * 0.8 * speckColor;
 
+    // Second dust layer at different scale for depth
+    vec2 dp2 = v_uv * vec2(u_outAspect, 1.0) * 140.0;
+    vec2 dcell2 = floor(dp2);
+    float dh2 = hash(dcell2 + seedOff + vec2(200.0, 150.0));
+    float speck2 = (1.0 - smoothstep(0.06, 0.25, length(fract(dp2) - 0.5)))
+                 * step(mix(0.9998, 0.9960, u_dustDensity), dh2);
+    float pol2 = hash(dcell2 + seedOff + vec2(7.3, 4.1)) > 0.5 ? 1.0 : -1.0;
+    color += speck2 * pol2 * u_dust * 0.5;
+
+    // Transport scratches — density controls how many appear
+    float scratchThresh = mix(0.9990, 0.9920, u_scratchDensity);
     float sCol = floor(v_uv.x * 430.0);
+    float scratchSeed = hash(vec2(sCol, 11.0) + seedOff);
     float band = (1.0 - smoothstep(0.0, 0.8, abs(fract(v_uv.x * 430.0) - 0.5) * 2.0))
-               * step(0.9955, hash(vec2(sCol, 11.0)));
-    // Scratches run with the transport, fading out along their length.
-    float along = 1.0 - smoothstep(0.05, 0.5, abs(v_uv.y - hash(vec2(sCol, 5.0))));
-    color += band * along * u_dust * 0.45;
+               * step(scratchThresh, scratchSeed);
+    float scratchStart = hash(vec2(sCol, 5.0) + seedOff);
+    float scratchLen = mix(0.15, 0.7, hash(vec2(sCol, 29.0) + seedOff));
+    float along = 1.0 - smoothstep(0.05, scratchLen, abs(v_uv.y - scratchStart));
+    // Scratches have slight width variation (wobble)
+    float wobble = sin(v_uv.y * 180.0 + hash(vec2(sCol, 41.0) + seedOff) * 100.0) * 0.001;
+    float bandWobble = (1.0 - smoothstep(0.0, 0.8, abs(fract(v_uv.x * 430.0 + wobble * 430.0) - 0.5) * 2.0))
+                     * step(scratchThresh, scratchSeed);
+    color += mix(band, bandWobble, 0.5) * along * u_dust * 0.45;
+  }
+
+  // --- Film border / rebate ---
+  // A scanned colour negative keeps its orange mask base and sprocket strip.
+  // The holes are backlit, so they read bright against the dark film edge,
+  // and a thin dark rebate line separates the strip from the image.
+  if (u_filmBorder > 0.0) {
+    float bh = 0.085 * u_filmBorder;
+    float bw = 0.022 * u_filmBorder;
+    float top = 1.0 - smoothstep(bh - 0.003, bh, v_uv.y);
+    float bot = 1.0 - smoothstep(bh - 0.003, bh, 1.0 - v_uv.y);
+    float lft = 1.0 - smoothstep(bw - 0.002, bw, v_uv.x);
+    float rgt = 1.0 - smoothstep(bw - 0.002, bw, 1.0 - v_uv.x);
+    float strip = max(top, bot);
+    float edge = max(strip, max(lft, rgt));
+
+    float cell = fract(v_uv.x * u_outAspect / 0.12);
+    float hx = abs(cell - 0.5) * 0.12;
+    float dy = min(abs(v_uv.y - bh * 0.5), abs(v_uv.y - (1.0 - bh * 0.5)));
+    float hole = (1.0 - smoothstep(0.032, 0.036, hx))
+               * (1.0 - smoothstep(bh * 0.28, bh * 0.32, dy))
+               * strip;
+
+    vec3 orangeBase = vec3(0.62, 0.34, 0.14) * (0.6 + 0.4 * vnoise(v_uv * 60.0));
+    vec3 holeLight = vec3(1.0, 0.93, 0.82);
+    vec3 borderCol = mix(orangeBase, vec3(0.05, 0.03, 0.02), 0.2 * strip);
+    borderCol = mix(borderCol, holeLight, hole);
+    color = mix(color, borderCol, edge);
+    float rebateLine = 1.0 - smoothstep(0.0, 0.5, abs(edge - 0.5));
+    color *= 1.0 - 0.6 * rebateLine * u_filmBorder;
   }
 
   // Local adjustments use the mask in source-image coordinates so crop and

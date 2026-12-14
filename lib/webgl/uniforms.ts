@@ -62,6 +62,10 @@ export interface EffectUniformPack {
   flareGhosts: number;
   flareChroma: number;
   flareStreak: number;
+  flareThreshold: number;
+  flareHaloSize: number;
+  flareDispersal: number;
+  flareStarburst: number;
   ca: number;
   leak: number;
   leakAngle: number;
@@ -69,6 +73,15 @@ export interface EffectUniformPack {
   bleach: number;
   cornerSoft: number;
   dust: number;
+  dustSeed: number;
+  dustDensity: number;
+  scratchDensity: number;
+  crossProcess: number;
+  proMist: number;
+  filmBorder: number;
+  barrelDistortion: number;
+  filmFade: number;
+  gateWeave: number;
 }
 
 export function clamp(value: number, min: number, max: number): number {
@@ -238,6 +251,10 @@ export function effectsToUniforms(effects: EffectSettings): EffectUniformPack {
     flareGhosts: Math.round(clamp(effects.flareGhosts, 1, 8)),
     flareChroma: toUnit(effects.flareChroma, 0, 100),
     flareStreak: toUnit(effects.flareStreak, 0, 100),
+    flareThreshold: clamp(effects.flareThreshold, 0, 100) / 100,
+    flareHaloSize: clamp(effects.flareHaloSize, 0, 100) / 100,
+    flareDispersal: clamp(effects.flareDispersal, 0, 100) / 100,
+    flareStarburst: toUnit(effects.flareStarburst, 0, 100),
     ca: toUnit(effects.caAmount, 0, 100),
     leak: toUnit(effects.leakAmount, 0, 100),
     leakAngle: (clamp(effects.leakAngle, -180, 180) * Math.PI) / 180,
@@ -245,6 +262,15 @@ export function effectsToUniforms(effects: EffectSettings): EffectUniformPack {
     bleach: toUnit(effects.bleachAmount, 0, 100),
     cornerSoft: toUnit(effects.cornerSoftness, 0, 100),
     dust: toUnit(effects.dustAmount, 0, 100),
+    dustSeed: clamp(effects.dustSeed, 0, 100),
+    dustDensity: clamp(effects.dustDensity, 0, 100) / 100,
+    scratchDensity: clamp(effects.scratchDensity, 0, 100) / 100,
+    crossProcess: toUnit(effects.crossProcess, 0, 100),
+    proMist: toUnit(effects.proMist, 0, 100),
+    filmBorder: toUnit(effects.filmBorder, 0, 100),
+    barrelDistortion: clamp(effects.barrelDistortion, -100, 100) / 100,
+    filmFade: toUnit(effects.filmFade, 0, 100),
+    gateWeave: toUnit(effects.gateWeave, 0, 100),
   };
 }
 

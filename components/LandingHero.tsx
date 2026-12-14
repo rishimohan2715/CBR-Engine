@@ -1,61 +1,194 @@
 "use client";
 
+import Link from "next/link";
+import { Button, Card, Heading, Text, LinkProvider } from "@astryxdesign/core";
+import BeforeAfter from "@/components/BeforeAfter";
 import Logo from "@/components/Logo";
 
 const FEATURES = [
-  { number: "01", title: "RAW to ready", text: "Open CR3, NEF, ARW, DNG, and JPEG files directly in your browser." },
-  { number: "02", title: "Shape the light", text: "Work with curves, color, local masks, film halation, and lens flare." },
-  { number: "03", title: "Take it with you", text: "Export a finished image or a Lightroom XMP preset when the grade is right." },
+  {
+    num: "01",
+    title: "RAW to ready",
+    text: "Open CR3, NEF, ARW, DNG, and JPEG files directly in your browser.",
+  },
+  {
+    num: "02",
+    title: "Shape the light",
+    text: "Work with curves, color, local masks, film halation, and lens flare.",
+  },
+  {
+    num: "03",
+    title: "Take it with you",
+    text: "Export a finished image or a Lightroom XMP preset when the grade is right.",
+  },
 ];
 
-function StudioGraphics() {
+const EFFECTS = [
+  { name: "Film halation", text: "Warm glow that bleeds out from bright highlights." },
+  { name: "Pro-Mist halo", text: "Soft diffusion that lifts the area around highlights." },
+  { name: "Lens flare", text: "Ghosts, a chromatic halo, and anamorphic streaks." },
+  { name: "Chromatic aberration", text: "Colour fringing that grows toward the frame edges." },
+  { name: "Bleach bypass", text: "Retained silver for higher contrast and less colour." },
+  { name: "Light leak", text: "Fog entering from one edge, with angle and hue." },
+  { name: "Corner softness", text: "A sharp centre that softens toward the corners." },
+  { name: "Dust and scratches", text: "Specks and transport scratches on the negative." },
+  { name: "Film grain", text: "Grain with control over size, roughness, and amount." },
+];
+
+export default function LandingHero() {
   return (
-    <div className="relative mx-auto flex h-[min(28vw,110px)] w-full max-w-[520px] items-center justify-center sm:h-[230px] lg:h-[260px]" aria-hidden="true">
-      <div className="hero-logo-glow absolute h-[min(25vw,96px)] w-[min(25vw,96px)] rounded-full bg-amber-400/20 blur-[40px] sm:h-[200px] sm:w-[200px]" />
-      <div className="hero-logo-spin relative h-[min(25vw,100px)] w-[min(25vw,100px)] text-amber-300 drop-shadow-[0_0_16px_rgba(251,191,36,.65)] sm:h-[200px] sm:w-[200px] lg:h-[min(16vw,180px)] lg:w-[min(16vw,180px)]">
-        <Logo size={180} className="h-full w-full" />
+    <LinkProvider component={Link}>
+    <div className="min-h-screen overflow-x-clip text-gray-100">
+      {/* Ambient background glow */}
+      <div className="pointer-events-none fixed inset-0 -z-10">
+        <div className="absolute -top-[300px] left-1/2 h-[800px] w-[1200px] -translate-x-1/2 rounded-full bg-amber-500/[0.04] blur-[120px]" />
+        <div className="absolute -top-[100px] right-[10%] h-[500px] w-[600px] rounded-full bg-orange-700/[0.03] blur-[100px]" />
       </div>
-    </div>
-  );
-}
 
-interface Props { onGetStarted: () => void }
-
-export default function LandingHero({ onGetStarted }: Props) {
-  return (
-    <div className="landing-page relative flex min-h-screen flex-col overflow-hidden border-b border-white/[0.07] bg-[#090b0e] text-white">
-      <div className="pointer-events-none absolute inset-0 opacity-[.07] [background-image:linear-gradient(rgba(255,255,255,.07)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.07)_1px,transparent_1px)] [background-size:96px_96px] [mask-image:linear-gradient(to_bottom,black,transparent_75%)]" />
-      <div className="relative mx-auto flex w-full flex-1 flex-col max-w-[1280px] px-5 sm:px-8">
-        <header className="flex h-[76px] shrink-0 items-center justify-between border-b border-white/[0.08]">
-          <a href="#top" className="flex items-center gap-3" aria-label="CBR Engine home">
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-amber-400/25 bg-amber-300/[0.08]"><Logo size={23} /></span>
-            <span className="text-[13px] font-semibold tracking-[.08em]">CBR <span className="font-normal text-white/45">/ ENGINE</span></span>
+      <div className="mx-auto max-w-6xl px-5 sm:px-8">
+        {/* ── Header ── */}
+        <header className="flex h-20 items-center justify-between">
+          <a
+            href="#top"
+            className="flex items-center gap-3 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neon focus-visible:ring-offset-2 focus-visible:ring-offset-ink"
+          >
+            <Logo size={44} tile />
+            <span className="text-lg font-semibold tracking-tight text-white">
+              CBR Engine
+            </span>
           </a>
-          <div className="flex items-center gap-5 sm:gap-8">
-            <span className="hidden items-center gap-2 text-[11px] text-white/45 sm:flex"><span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> Runs on your device</span>
-            <button onClick={onGetStarted} className="rounded-md border border-white/15 px-4 py-2 text-xs font-medium text-white/80 transition hover:border-amber-300/50 hover:text-white">Open editor <span aria-hidden="true">↗</span></button>
-          </div>
+          <Button label="Open editor" variant="secondary" size="sm" href="/editor" />
         </header>
 
-        <section id="top" className="landing-hero grid flex-1 items-center gap-6 py-8 sm:py-10 lg:grid-cols-[1.05fr_.95fr] lg:gap-10 lg:py-8">
-          <div className="max-w-[610px]">
-            <p className="mb-5 flex items-center gap-3 text-[10px] font-medium uppercase tracking-[.22em] text-amber-300/85"><span className="h-px w-8 bg-amber-300/60" /> A considered photo workflow</p>
-            <h1 className="text-[clamp(2.8rem,5.7vw,4.8rem)] font-semibold leading-[1.02] tracking-[-.06em] text-[#f0efec]">Make the image<br />feel like <span className="font-serif font-normal italic tracking-[-.05em] text-[#e7bd63]">yours.</span></h1>
-            <p className="mt-6 max-w-[490px] text-[15px] leading-7 text-[#a5a8ad] sm:text-base">A thoughtful RAW editor with precise color tools, local masks, and a live GPU preview. Your photographs stay in your browser.</p>
-            <div className="mt-8 flex flex-wrap items-center gap-4">
-              <button onClick={onGetStarted} className="group inline-flex items-center gap-3 rounded-md bg-amber-400 px-5 py-3 text-[13px] font-semibold text-[#19130a] transition hover:bg-amber-300">Start with a photo <span className="transition-transform group-hover:translate-x-1" aria-hidden="true">→</span></button>
-              <span className="text-[11px] text-white/40">No account · No upload</span>
+        {/* ── Hero ── */}
+        <section
+          id="top"
+          className="grid items-center gap-12 pb-24 pt-16 sm:pt-24 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:gap-20 lg:pb-32 lg:pt-20"
+        >
+          <div className="grid min-w-0 gap-7">
+            <h1 className="max-w-[14ch] text-4xl font-bold leading-[1.1] tracking-tight sm:text-5xl lg:text-6xl">
+              <span className="bg-gradient-to-r from-white via-gray-100 to-gray-400 bg-clip-text text-transparent">
+                Professional color grading,{" "}
+              </span>
+              <span className="bg-gradient-to-r from-amber-300 via-amber-400 to-orange-500 bg-clip-text text-transparent">
+                in your browser.
+              </span>
+            </h1>
+            <Text type="large" className="max-w-lg text-gray-400">
+              Grade RAW and JPEG photos with real-time WebGL effects, then export a
+              Lightroom preset — all without leaving the tab.
+            </Text>
+            <div className="flex flex-wrap items-center gap-3 pt-2">
+              <a
+                href="/editor"
+                className="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-amber-500 to-orange-600 px-6 py-3 text-sm font-semibold text-black shadow-[0_0_32px_-4px_rgba(245,158,11,0.5)] transition-all hover:shadow-[0_0_48px_-2px_rgba(245,158,11,0.65)] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a0a0f]"
+              >
+                Open editor
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
+                  <path d="M6 3l5 5-5 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                </svg>
+              </a>
+              <Button label="See the effects" variant="secondary" size="lg" href="#effects" />
             </div>
-            <div className="mt-10 flex flex-wrap gap-x-6 gap-y-2 border-t border-white/[0.09] pt-5 text-[10px] uppercase tracking-[.14em] text-white/38"><span>CR3 · NEF · ARW · DNG</span><span>WebGL2 rendering</span><span>Lightroom XMP</span></div>
+            <Text type="supporting" className="pt-2 text-gray-500">
+              Reads CR3, NEF, ARW, DNG, and JPEG files. Decoded on your device, no
+              account needed.
+            </Text>
           </div>
-
-          <StudioGraphics />
+          <BeforeAfter />
         </section>
 
-        <section className="landing-features grid shrink-0 grid-cols-3 gap-px border-t border-white/[.08] bg-white/[.08]" aria-label="Features">
-          {FEATURES.map((feature) => <article key={feature.number} className="bg-[#090b0e] px-3 py-4 sm:px-5 lg:py-5"><p className="font-mono text-[10px] text-amber-300/70">{feature.number}</p><h2 className="mt-2 text-[13px] font-medium text-white/85">{feature.title}</h2><p className="mt-1.5 max-w-[310px] text-[10px] leading-4 text-white/42 sm:text-[11px] sm:leading-5">{feature.text}</p></article>)}
+        {/* ── Effects grid ── */}
+        <section id="effects" className="border-t border-white/[0.06] py-20 lg:py-24">
+          <Heading level={2} className="tracking-tight text-white">
+            Film and lens effects
+          </Heading>
+          <Text type="supporting" className="mt-3 max-w-2xl text-gray-400">
+            Each effect runs on the GPU as you adjust it, and is baked into the saved
+            image.
+          </Text>
+          <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {EFFECTS.map((effect) => (
+              <div
+                key={effect.name}
+                className="group relative rounded-xl border border-white/[0.06] bg-white/[0.02] p-5 transition-all duration-200 hover:border-amber-500/30 hover:bg-amber-500/[0.04] hover:shadow-[0_0_30px_-8px_rgba(245,158,11,0.15)]"
+              >
+                <div className="grid gap-1.5">
+                  <span className="text-sm font-medium text-gray-100 transition-colors group-hover:text-amber-300">
+                    {effect.name}
+                  </span>
+                  <Text type="supporting" className="text-gray-500">
+                    {effect.text}
+                  </Text>
+                </div>
+              </div>
+            ))}
+          </div>
         </section>
+
+        {/* ── Features ── */}
+        <section
+          aria-labelledby="features-heading"
+          id="features"
+          className="border-t border-white/[0.06] py-20 lg:py-24"
+        >
+          <Heading level={2} id="features-heading" className="tracking-tight text-white">
+            Built for the whole grade
+          </Heading>
+          <div className="mt-12 grid gap-12 sm:grid-cols-3 sm:gap-8">
+            {FEATURES.map((feature) => (
+              <article key={feature.title} className="min-w-0">
+                <span className="font-mono text-sm text-amber-500/70">{feature.num}</span>
+                <Heading level={3} className="mt-3 text-gray-100">
+                  {feature.title}
+                </Heading>
+                <Text type="supporting" className="mt-2 text-gray-500">
+                  {feature.text}
+                </Text>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        {/* ── CTA ── */}
+        <section className="border-t border-white/[0.06] py-20 lg:py-24">
+          <div className="flex flex-col items-start gap-8 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <Heading level={2} className="tracking-tight text-white">
+                Open a photo to start.
+              </Heading>
+              <Text type="supporting" className="mt-2 text-gray-500">
+                No sign-up, no upload — everything stays in your browser.
+              </Text>
+            </div>
+            <a
+              href="/editor"
+              className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-gradient-to-r from-amber-500 to-orange-600 px-6 py-3 text-sm font-semibold text-black shadow-[0_0_32px_-4px_rgba(245,158,11,0.5)] transition-all hover:shadow-[0_0_48px_-2px_rgba(245,158,11,0.65)] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a0a0f]"
+            >
+              Open editor
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
+                <path d="M6 3l5 5-5 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+              </svg>
+            </a>
+          </div>
+        </section>
+
+        {/* ── Footer ── */}
+        <footer className="border-t border-white/[0.06] py-10">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <Text type="supporting" className="max-w-xl text-gray-600">
+              Decoding, analysis, and live rendering run in your browser. The AI
+              copilot sends a downscaled preview and your instruction to the model
+              provider you configure.
+            </Text>
+            <div className="flex items-center gap-2 text-gray-600">
+              <Logo size={16} />
+              <span className="text-xs">CBR Engine</span>
+            </div>
+          </div>
+        </footer>
       </div>
     </div>
+    </LinkProvider>
   );
 }

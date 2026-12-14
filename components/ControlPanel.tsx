@@ -268,10 +268,46 @@ export default function ControlPanel({ onCopilotChat }: Props) {
                     onChange={(v) => liveEffects({ ...effects, flareAngle: v })}
                     onCommit={(v) => commitEffects({ ...effects, flareAngle: v })}
                   />
+                  <ToneSlider
+                    label="Threshold"
+                    value={effects.flareThreshold}
+                    min={10}
+                    max={95}
+                    disabled={!hasImage}
+                    onChange={(v) => liveEffects({ ...effects, flareThreshold: v })}
+                    onCommit={(v) => commitEffects({ ...effects, flareThreshold: v })}
+                  />
+                  <ToneSlider
+                    label="Halo Size"
+                    value={effects.flareHaloSize}
+                    min={0}
+                    max={100}
+                    disabled={!hasImage}
+                    onChange={(v) => liveEffects({ ...effects, flareHaloSize: v })}
+                    onCommit={(v) => commitEffects({ ...effects, flareHaloSize: v })}
+                  />
+                  <ToneSlider
+                    label="Ghost Dispersal"
+                    value={effects.flareDispersal}
+                    min={5}
+                    max={100}
+                    disabled={!hasImage}
+                    onChange={(v) => liveEffects({ ...effects, flareDispersal: v })}
+                    onCommit={(v) => commitEffects({ ...effects, flareDispersal: v })}
+                  />
+                  <ToneSlider
+                    label="Starburst"
+                    value={effects.flareStarburst}
+                    min={0}
+                    max={100}
+                    disabled={!hasImage}
+                    onChange={(v) => liveEffects({ ...effects, flareStarburst: v })}
+                    onCommit={(v) => commitEffects({ ...effects, flareStarburst: v })}
+                  />
                 </>
               )}
               <p className="text-[11px] leading-relaxed text-gray-600">
-                Screen-space lens flare with ghost images and anamorphic streaks. Baked into the saved image, not the .xmp.
+                Screen-space lens flare with ghost images, anamorphic streaks, and diffraction starburst. Baked into the saved image, not the .xmp.
               </p>
             </div>
             <div className="mt-5 border-t border-edge pt-4 space-y-4">
@@ -312,6 +348,37 @@ export default function ControlPanel({ onCopilotChat }: Props) {
                 onChange={(v) => liveEffects({ ...effects, dustAmount: v })}
                 onCommit={(v) => commitEffects({ ...effects, dustAmount: v })}
               />
+              {effects.dustAmount > 0 && (
+                <>
+                  <ToneSlider
+                    label="Dust Density"
+                    value={effects.dustDensity}
+                    min={0}
+                    max={100}
+                    disabled={!hasImage}
+                    onChange={(v) => liveEffects({ ...effects, dustDensity: v })}
+                    onCommit={(v) => commitEffects({ ...effects, dustDensity: v })}
+                  />
+                  <ToneSlider
+                    label="Scratch Density"
+                    value={effects.scratchDensity}
+                    min={0}
+                    max={100}
+                    disabled={!hasImage}
+                    onChange={(v) => liveEffects({ ...effects, scratchDensity: v })}
+                    onCommit={(v) => commitEffects({ ...effects, scratchDensity: v })}
+                  />
+                  <ToneSlider
+                    label="Randomize"
+                    value={effects.dustSeed}
+                    min={0}
+                    max={100}
+                    disabled={!hasImage}
+                    onChange={(v) => liveEffects({ ...effects, dustSeed: v })}
+                    onCommit={(v) => commitEffects({ ...effects, dustSeed: v })}
+                  />
+                </>
+              )}
               <ToneSlider
                 label="Light Leak"
                 value={effects.leakAmount}
@@ -343,9 +410,71 @@ export default function ControlPanel({ onCopilotChat }: Props) {
                   />
                 </>
               )}
+            </div>
+            <div className="mt-5 border-t border-edge pt-4 space-y-4">
+              <p className="mb-3 text-[11px] uppercase tracking-wide text-gray-500">Film Processing</p>
+              <ToneSlider
+                label="Cross-Processing"
+                value={effects.crossProcess}
+                min={0}
+                max={100}
+                disabled={!hasImage}
+                onChange={(v) => liveEffects({ ...effects, crossProcess: v })}
+                onCommit={(v) => commitEffects({ ...effects, crossProcess: v })}
+              />
+              <ToneSlider
+                label="Film Fading"
+                value={effects.filmFade}
+                min={0}
+                max={100}
+                disabled={!hasImage}
+                onChange={(v) => liveEffects({ ...effects, filmFade: v })}
+                onCommit={(v) => commitEffects({ ...effects, filmFade: v })}
+              />
+              <ToneSlider
+                label="Pro-Mist Filter"
+                value={effects.proMist}
+                min={0}
+                max={100}
+                disabled={!hasImage}
+                onChange={(v) => liveEffects({ ...effects, proMist: v })}
+                onCommit={(v) => commitEffects({ ...effects, proMist: v })}
+              />
               <p className="text-[11px] leading-relaxed text-gray-600">
-                Colour fringing from the lens, retained silver from skipping the bleach, and
-                fogging from a worn door seal. Baked into the saved image, not the .xmp.
+                Cross-processing simulates E-6 slide film in C-41 chemistry. Film fading ages the negative. Pro-Mist adds the dreamy Tiffen diffusion look.
+              </p>
+            </div>
+            <div className="mt-5 border-t border-edge pt-4 space-y-4">
+              <p className="mb-3 text-[11px] uppercase tracking-wide text-gray-500">Lens &amp; Gate</p>
+              <ToneSlider
+                label="Barrel Distortion"
+                value={effects.barrelDistortion}
+                min={-100}
+                max={100}
+                disabled={!hasImage}
+                onChange={(v) => liveEffects({ ...effects, barrelDistortion: v })}
+                onCommit={(v) => commitEffects({ ...effects, barrelDistortion: v })}
+              />
+              <ToneSlider
+                label="Gate Weave"
+                value={effects.gateWeave}
+                min={0}
+                max={100}
+                disabled={!hasImage}
+                onChange={(v) => liveEffects({ ...effects, gateWeave: v })}
+                onCommit={(v) => commitEffects({ ...effects, gateWeave: v })}
+              />
+              <ToneSlider
+                label="Film Border"
+                value={effects.filmBorder}
+                min={0}
+                max={100}
+                disabled={!hasImage}
+                onChange={(v) => liveEffects({ ...effects, filmBorder: v })}
+                onCommit={(v) => commitEffects({ ...effects, filmBorder: v })}
+              />
+              <p className="text-[11px] leading-relaxed text-gray-600">
+                Barrel distortion bows the image like a vintage lens (negative = pincushion). Gate weave adds projector jitter. Film border shows the negative rebate with sprocket holes.
               </p>
             </div>
           </div>

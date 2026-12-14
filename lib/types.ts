@@ -239,6 +239,14 @@ export interface EffectSettings {
   flareChroma: number;
   /** Anamorphic streak strength, 0 .. 100 (horizontal-only streaks). */
   flareStreak: number;
+  /** Brightness threshold for flare trigger, 0 .. 100 (lower = more highlights contribute). */
+  flareThreshold: number;
+  /** Chromatic halo ring size, 0 .. 100. */
+  flareHaloSize: number;
+  /** Ghost dispersal/spacing along the optical axis, 0 .. 100. */
+  flareDispersal: number;
+  /** Starburst pattern intensity (diffraction spikes), 0 .. 100. */
+  flareStarburst: number;
   /** Lateral chromatic aberration: radial colour fringing, 0 .. 100. */
   caAmount: number;
   /** Light leak intensity: fog bleeding in from one frame edge, 0 .. 100. */
@@ -253,6 +261,24 @@ export interface EffectSettings {
   cornerSoftness: number;
   /** Dust specks and transport scratches on the negative, 0 .. 100. */
   dustAmount: number;
+  /** Seed for randomizing dust/scratch pattern, 0 .. 100 (each integer is a different pattern). */
+  dustSeed: number;
+  /** Density of dust specks, 0 .. 100 (how many specks appear). */
+  dustDensity: number;
+  /** Density of transport scratches, 0 .. 100 (how many scratches appear). */
+  scratchDensity: number;
+  /** Cross-processing: E-6 slide film in C-41 chemistry look, 0 .. 100. */
+  crossProcess: number;
+  /** Pro-Mist diffusion filter: dreamy highlight softening, 0 .. 100. */
+  proMist: number;
+  /** Film border/rebate: show sprocket holes and frame edge, 0 .. 100. */
+  filmBorder: number;
+  /** Barrel distortion: vintage lens curvature, -100 .. 100 (negative = pincushion). */
+  barrelDistortion: number;
+  /** Film color fading: aged/expired film stock simulation, 0 .. 100. */
+  filmFade: number;
+  /** Gate weave: subtle frame position jitter from projector/scanner, 0 .. 100. */
+  gateWeave: number;
 }
 
 /** A single stop in a user-authored gradient map, position 0..1 + sRGB color. */

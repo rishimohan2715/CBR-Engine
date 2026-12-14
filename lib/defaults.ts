@@ -82,6 +82,10 @@ export const DEFAULT_EFFECTS: EffectSettings = {
   flareGhosts: 4,
   flareChroma: 50,
   flareStreak: 0,
+  flareThreshold: 70,
+  flareHaloSize: 33,
+  flareDispersal: 35,
+  flareStarburst: 0,
   caAmount: 0,
   leakAmount: 0,
   leakAngle: 0,
@@ -89,6 +93,15 @@ export const DEFAULT_EFFECTS: EffectSettings = {
   bleachAmount: 0,
   cornerSoftness: 0,
   dustAmount: 0,
+  dustSeed: 0,
+  dustDensity: 50,
+  scratchDensity: 50,
+  crossProcess: 0,
+  proMist: 0,
+  filmBorder: 0,
+  barrelDistortion: 0,
+  filmFade: 0,
+  gateWeave: 0,
 };
 
 /** Starting point for a freshly-created custom gradient (indigo -> amber). */

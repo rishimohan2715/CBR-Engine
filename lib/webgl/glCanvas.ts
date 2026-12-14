@@ -99,7 +99,9 @@ const MAIN_UNIFORMS = [
   "u_bloom", "u_vignette", "u_grain", "u_grainSize", "u_grainRoughness",
   "u_halation", "u_halationTint", "u_halo", "u_bloomTex", "u_glowFlipY",
   "u_ca", "u_leak", "u_leakAngle", "u_leakTint", "u_bleach",
-  "u_cornerSoft", "u_dust", "u_outAspect", "u_renderScale",
+  "u_cornerSoft", "u_dust", "u_dustSeed", "u_dustDensity", "u_scratchDensity",
+  "u_crossProcess", "u_proMist", "u_filmBorder", "u_barrelDistortion", "u_filmFade", "u_gateWeave",
+  "u_outAspect", "u_renderScale",
   "u_mask", "u_maskActive", "u_maskExposure", "u_maskTemp", "u_maskSat",
   "u_maskContrast", "u_maskStrength", "u_maskOverlay", "u_maskOverlayColor",
 ] as const;
@@ -214,6 +216,7 @@ export function createEditorGL(
   const fgAngle = gl.getUniformLocation(flareGhostProgram, "u_flareAngle");
   const fgAspect = gl.getUniformLocation(flareGhostProgram, "u_aspect");
   const fgHaloWidth = gl.getUniformLocation(flareGhostProgram, "u_haloWidth");
+  const fgStarburst = gl.getUniformLocation(flareGhostProgram, "u_starburst");
   const fcScene = gl.getUniformLocation(flareCompositeProgram, "u_scene");
   const fcFlare = gl.getUniformLocation(flareCompositeProgram, "u_flare");
   const fcIntensity = gl.getUniformLocation(flareCompositeProgram, "u_intensity");
@@ -443,7 +446,7 @@ export function createEditorGL(
       const needBroad = u.needsBroadBlur;
       const needFine = u.needsFineBlur;
       const needHalo = fx.halation > 0;
-      const needBloom = fx.bloom > 0;
+      const needBloom = fx.bloom > 0 || fx.proMist > 0;
       const needFlare = fx.flareIntensity > 0;
 
       if (needBroad) runBlurPass(BROAD_SPREAD, fbB);
@@ -588,6 +591,15 @@ export function createEditorGL(
       gl.uniform1f(mu("u_bleach"), fx.bleach);
       gl.uniform1f(mu("u_cornerSoft"), fx.cornerSoft);
       gl.uniform1f(mu("u_dust"), fx.dust);
+      gl.uniform1f(mu("u_dustSeed"), fx.dustSeed);
+      gl.uniform1f(mu("u_dustDensity"), fx.dustDensity);
+      gl.uniform1f(mu("u_scratchDensity"), fx.scratchDensity);
+      gl.uniform1f(mu("u_crossProcess"), fx.crossProcess);
+      gl.uniform1f(mu("u_proMist"), fx.proMist);
+      gl.uniform1f(mu("u_filmBorder"), fx.filmBorder);
+      gl.uniform1f(mu("u_barrelDistortion"), fx.barrelDistortion);
+      gl.uniform1f(mu("u_filmFade"), fx.filmFade);
+      gl.uniform1f(mu("u_gateWeave"), fx.gateWeave);
 
       const mask = frame.mask;
       const local = frame.localAdjustment;
@@ -630,7 +642,7 @@ export function createEditorGL(
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, texMainCapture);
         gl.uniform1i(ftSrc, 0);
-        gl.uniform1f(ftThreshold, 0.7);
+        gl.uniform1f(ftThreshold, fx.flareThreshold);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
         // Pass 2: Blur the highlight mask (separable, ping-ponged back into
@@ -664,12 +676,13 @@ export function createEditorGL(
         gl.bindTexture(gl.TEXTURE_2D, texFlareThresh);
         gl.uniform1i(fgSrc, 0);
         gl.uniform1i(fgGhostCount, fx.flareGhosts);
-        gl.uniform1f(fgGhostDispersal, 0.35);
+        gl.uniform1f(fgGhostDispersal, fx.flareDispersal);
         gl.uniform1f(fgChromaShift, fx.flareChroma);
         gl.uniform1f(fgStreakAmount, fx.flareStreak);
         gl.uniform1f(fgAngle, fx.flareAngle);
         gl.uniform1f(fgAspect, outH === 0 ? 1 : outW / outH);
-        gl.uniform1f(fgHaloWidth, 0.33);
+        gl.uniform1f(fgHaloWidth, fx.flareHaloSize);
+        gl.uniform1f(fgStarburst, fx.flareStarburst);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
         // Pass 4: Composite flare onto the scene

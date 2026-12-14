@@ -1,9 +1,17 @@
-@tailwind base;
+@import "@astryxdesign/core/reset.css";
+@import "@astryxdesign/core/astryx.css";
+@import "@astryxdesign/theme-neutral/theme.css";
+@import "@astryxdesign/theme-neutral/fonts.css";
+
+@layer tw-preflight {
+  @tailwind base;
+}
 @tailwind components;
 @tailwind utilities;
 
 :root {
   color-scheme: dark;
+  --neon: #f59e0b;
 }
 
 body {
@@ -17,74 +25,21 @@ body {
 
 html {
   scroll-behavior: smooth;
+  overflow-x: clip;
 }
 
-.landing-page {
-  height: 100vh;
-  min-height: 0;
+body {
+  overflow-x: clip;
 }
 
-.landing-page > div.relative {
-  min-height: 0;
+:focus-visible {
+  outline: 2px solid var(--neon);
+  outline-offset: 3px;
 }
 
-.landing-features article {
-  min-height: clamp(130px, 18svh, 190px);
-}
-
-@media (max-width: 639px) {
-  .landing-page > div.relative {
-    padding-left: 16px;
-    padding-right: 16px;
-  }
-
-  .landing-page header {
-    height: 60px;
-  }
-
-  .landing-hero {
-    gap: 8px;
-    padding-top: 12px;
-    padding-bottom: 12px;
-  }
-
-  .landing-hero > div:first-child > p:first-child {
-    margin-bottom: 10px;
-  }
-
-  .landing-hero h1 {
-    font-size: clamp(2.15rem, 10vw, 2.8rem);
-  }
-
-  .landing-hero > div:first-child > p:nth-of-type(2) {
-    margin-top: 12px;
-    font-size: 14px;
-    line-height: 1.5;
-  }
-
-  .landing-hero > div:first-child > div:nth-of-type(1) {
-    margin-top: 16px;
-    gap: 8px;
-  }
-
-  .landing-hero > div:first-child > div:nth-of-type(2) {
-    margin-top: 16px;
-    padding-top: 12px;
-    column-gap: 12px;
-    font-size: 9px;
-  }
-
-  .landing-features article {
-    padding: 12px 9px;
-  }
-
-  .landing-features h2 {
-    font-size: 11px;
-    line-height: 1.3;
-  }
-
-  .landing-features article {
-    min-height: 0;
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
   }
 }
 
@@ -293,12 +248,3 @@ html {
 }
 
 
-@keyframes hero-logo-clockwise {
-  to { transform: rotate(360deg); }
-}
-.hero-logo-spin {
-  animation: hero-logo-clockwise 28s linear infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .hero-logo-spin { animation: none; }
-}
