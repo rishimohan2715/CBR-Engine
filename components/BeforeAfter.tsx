@@ -1,9 +1,7 @@
 "use client";
 
-import Image from "next/image";
 import { useCallback, useEffect, useRef, type KeyboardEvent, type PointerEvent } from "react";
 
-const SIZES = "(min-width: 1024px) 22rem, 100vw";
 const STEP = 5;
 const clamp = (v: number) => Math.min(100, Math.max(0, v));
 
@@ -80,24 +78,18 @@ export default function BeforeAfter() {
         onKeyDown={onKeyDown}
         className="group relative aspect-[3/4] w-full touch-none select-none overflow-hidden rounded-lg border border-edge cursor-grab active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neon focus-visible:ring-offset-2 focus-visible:ring-offset-ink"
       >
-        <Image
+        <img
           src="/hero-after.jpg"
           alt=""
-          fill
-          priority
-          sizes={SIZES}
           draggable={false}
-          className="pointer-events-none object-cover"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover"
         />
         <div ref={before} className="absolute inset-0" style={{ clipPath: "inset(0 50% 0 0)" }}>
-          <Image
+          <img
             src="/hero-before.jpg"
             alt=""
-            fill
-            priority
-            sizes={SIZES}
             draggable={false}
-            className="pointer-events-none object-cover"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover"
           />
         </div>
         <div
