@@ -186,6 +186,9 @@ export default function LandingHero() {
               <span className="text-xs">CBR Engine</span>
             </div>
           </div>
+          <p className="mt-6 text-center text-xs text-gray-500">
+            Made with love by contentbyrishi / Rishi Mohan
+          </p>
         </footer>
       </div>
     </div>
