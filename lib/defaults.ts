@@ -105,6 +105,7 @@ export const DEFAULT_EFFECTS: EffectSettings = {
   crtAmount: 0,
   crtScanlines: 55,
   crtScanMode: 0,
+  crtLines: 180,
   crtMask: 50,
   crtCurve: 35,
   crtGlow: 40,

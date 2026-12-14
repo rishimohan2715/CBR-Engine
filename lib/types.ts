@@ -285,6 +285,8 @@ export interface EffectSettings {
   crtScanlines: number;
   /** CRT scanline direction: 0 = horizontal lines, 1 = vertical lines. Only one applies. */
   crtScanMode: number;
+  /** CRT scanline count across the frame, 40 .. 360. */
+  crtLines: number;
   /** CRT RGB phosphor stripe mask, 0 .. 100. */
   crtMask: number;
   /** CRT screen curvature, 0 .. 100. */

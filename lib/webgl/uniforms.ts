@@ -85,6 +85,7 @@ export interface EffectUniformPack {
   crtAmount: number;
   crtScanlines: number;
   crtVertical: number;
+  crtLines: number;
   crtMask: number;
   crtCurve: number;
   crtGlow: number;
@@ -282,6 +283,7 @@ export function effectsToUniforms(effects: EffectSettings): EffectUniformPack {
     crtAmount: toUnit(effects.crtAmount, 0, 100),
     crtScanlines: toUnit(effects.crtScanlines, 0, 100),
     crtVertical: effects.crtScanMode === 1 ? 1 : 0,
+    crtLines: clamp(effects.crtLines, 40, 360),
     crtMask: toUnit(effects.crtMask, 0, 100),
     crtCurve: toUnit(effects.crtCurve, 0, 100),
     crtGlow: toUnit(effects.crtGlow, 0, 100),

@@ -302,6 +302,7 @@ uniform float u_gateWeave;
 uniform float u_crtAmount;
 uniform float u_crtScanlines;
 uniform float u_crtVertical;
+uniform float u_crtLines;
 uniform float u_crtMask;
 uniform float u_crtCurve;
 uniform float u_crtGlow;
@@ -950,9 +951,10 @@ void main() {
       1.0 - smoothstep(0.0, 1.5, abs(fx - 1.5)),
       1.0 - smoothstep(0.0, 1.5, abs(fx - 2.5))
     );
-    color *= mix(vec3(1.0), 0.3 + 0.7 * phos * 1.25, u_crtMask * u_crtAmount);
+    float maskK = mix(0.3, 1.0, u_crtVertical);
+    color *= mix(vec3(1.0), 0.3 + 0.7 * phos * 1.25, u_crtMask * u_crtAmount * maskK);
 
-    float scanCoord = mix(gl_FragCoord.y / 3.0, gl_FragCoord.x / 4.0, u_crtVertical);
+    float scanCoord = mix(v_uv.y, v_uv.x * u_outAspect, u_crtVertical) * u_crtLines;
     float scan = 0.5 + 0.5 * cos(scanCoord * 6.2831853);
     color *= 1.0 - u_crtScanlines * u_crtAmount * 0.5 * (1.0 - scan);
 

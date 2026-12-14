@@ -499,6 +499,15 @@ export default function ControlPanel({ onCopilotChat }: Props) {
                     onChange={(v) => liveEffects({ ...effects, crtScanlines: v })}
                     onCommit={(v) => commitEffects({ ...effects, crtScanlines: v })}
                   />
+                  <ToneSlider
+                    label="Line Count"
+                    value={effects.crtLines}
+                    min={40}
+                    max={360}
+                    disabled={!hasImage}
+                    onChange={(v) => liveEffects({ ...effects, crtLines: v })}
+                    onCommit={(v) => commitEffects({ ...effects, crtLines: v })}
+                  />
                   <div className="flex items-center gap-2">
                     <span className="w-[120px] shrink-0 text-[11px] text-gray-400">Scan Direction</span>
                     {(["Horizontal", "Vertical"] as const).map((name, mode) => (
