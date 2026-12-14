@@ -301,6 +301,7 @@ uniform float u_filmFade;
 uniform float u_gateWeave;
 uniform float u_crtAmount;
 uniform float u_crtScanlines;
+uniform float u_crtVertical;
 uniform float u_crtMask;
 uniform float u_crtCurve;
 uniform float u_crtGlow;
@@ -951,7 +952,8 @@ void main() {
     );
     color *= mix(vec3(1.0), 0.3 + 0.7 * phos * 1.25, u_crtMask * u_crtAmount);
 
-    float scan = 0.5 + 0.5 * cos(gl_FragCoord.y * 6.2831853 / 3.0);
+    float scanCoord = mix(gl_FragCoord.y / 3.0, gl_FragCoord.x / 4.0, u_crtVertical);
+    float scan = 0.5 + 0.5 * cos(scanCoord * 6.2831853);
     color *= 1.0 - u_crtScanlines * u_crtAmount * 0.5 * (1.0 - scan);
 
     vec2 crtGlowUv = u_glowFlipY ? vec2(uv.x, 1.0 - uv.y) : uv;

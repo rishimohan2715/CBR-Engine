@@ -84,6 +84,7 @@ export interface EffectUniformPack {
   gateWeave: number;
   crtAmount: number;
   crtScanlines: number;
+  crtVertical: number;
   crtMask: number;
   crtCurve: number;
   crtGlow: number;
@@ -280,6 +281,7 @@ export function effectsToUniforms(effects: EffectSettings): EffectUniformPack {
     gateWeave: toUnit(effects.gateWeave, 0, 100),
     crtAmount: toUnit(effects.crtAmount, 0, 100),
     crtScanlines: toUnit(effects.crtScanlines, 0, 100),
+    crtVertical: effects.crtScanMode === 1 ? 1 : 0,
     crtMask: toUnit(effects.crtMask, 0, 100),
     crtCurve: toUnit(effects.crtCurve, 0, 100),
     crtGlow: toUnit(effects.crtGlow, 0, 100),

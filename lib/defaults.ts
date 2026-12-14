@@ -104,6 +104,7 @@ export const DEFAULT_EFFECTS: EffectSettings = {
   gateWeave: 0,
   crtAmount: 0,
   crtScanlines: 55,
+  crtScanMode: 0,
   crtMask: 50,
   crtCurve: 35,
   crtGlow: 40,

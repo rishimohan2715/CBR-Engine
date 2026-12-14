@@ -499,6 +499,25 @@ export default function ControlPanel({ onCopilotChat }: Props) {
                     onChange={(v) => liveEffects({ ...effects, crtScanlines: v })}
                     onCommit={(v) => commitEffects({ ...effects, crtScanlines: v })}
                   />
+                  <div className="flex items-center gap-2">
+                    <span className="w-[120px] shrink-0 text-[11px] text-gray-400">Scan Direction</span>
+                    {(["Horizontal", "Vertical"] as const).map((name, mode) => (
+                      <button
+                        key={name}
+                        type="button"
+                        aria-pressed={effects.crtScanMode === mode}
+                        disabled={!hasImage}
+                        onClick={() => commitEffects({ ...effects, crtScanMode: mode })}
+                        className={`rounded-md border px-2.5 py-1 text-[11px] transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400 disabled:opacity-40 ${
+                          effects.crtScanMode === mode
+                            ? "border-amber-400 bg-amber-400/15 text-amber-300"
+                            : "border-edge text-gray-400 hover:text-gray-200"
+                        }`}
+                      >
+                        {name}
+                      </button>
+                    ))}
+                  </div>
                   <ToneSlider
                     label="Phosphor Mask"
                     value={effects.crtMask}
