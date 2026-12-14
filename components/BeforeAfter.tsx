@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, type KeyboardEvent, type PointerEvent } from "react";
+import { HERO_AFTER, HERO_BEFORE } from "@/lib/heroImages";
 
 const STEP = 5;
 const clamp = (v: number) => Math.min(100, Math.max(0, v));
@@ -79,14 +80,14 @@ export default function BeforeAfter() {
         className="group relative aspect-[3/4] w-full touch-none select-none overflow-hidden rounded-lg border border-edge cursor-grab active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neon focus-visible:ring-offset-2 focus-visible:ring-offset-ink"
       >
         <img
-          src="/hero-after.jpg"
+          src={HERO_AFTER}
           alt=""
           draggable={false}
           className="pointer-events-none absolute inset-0 h-full w-full object-cover"
         />
         <div ref={before} className="absolute inset-0" style={{ clipPath: "inset(0 50% 0 0)" }}>
           <img
-            src="/hero-before.jpg"
+            src={HERO_BEFORE}
             alt=""
             draggable={false}
             className="pointer-events-none absolute inset-0 h-full w-full object-cover"
